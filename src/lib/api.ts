@@ -1,4 +1,10 @@
-const REPLIT_URL = 'https://07e72562-1f7d-4bdd-8eac-6c15313869dc-00-2q0tjn78fh040.worf.replit.dev'
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://blitz-research-hosting.replit.app'
+
+// Debug: Check environment variable (remove after verification)
+if (import.meta.env.DEV) {
+  console.log('🔍 API Base URL:', BASE_URL)
+  console.log('🔍 VITE_API_BASE_URL env var:', import.meta.env.VITE_API_BASE_URL || '(not set, using fallback)')
+}
 
 export interface VerifyTokenResponse {
   valid: boolean
@@ -27,7 +33,7 @@ export interface SaveApiKeyResponse {
 
 export async function getApiKeyStatus(token: string): Promise<ApiKeyStatus> {
   try {
-    const response = await fetch(`${REPLIT_URL}/me/api-keys`, {
+    const response = await fetch(`${BASE_URL}/me/api-keys`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -47,7 +53,7 @@ export async function getApiKeyStatus(token: string): Promise<ApiKeyStatus> {
 
 export async function saveGoogleMapsApiKey(token: string, apiKey: string): Promise<SaveApiKeyResponse> {
   try {
-    const response = await fetch(`${REPLIT_URL}/me/api-keys/google-maps`, {
+    const response = await fetch(`${BASE_URL}/me/api-keys/google-maps`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -71,7 +77,7 @@ export async function saveGoogleMapsApiKey(token: string, apiKey: string): Promi
 
 export async function deleteGoogleMapsApiKey(token: string): Promise<{ success: boolean; message?: string }> {
   try {
-    const response = await fetch(`${REPLIT_URL}/me/api-keys/google-maps`, {
+    const response = await fetch(`${BASE_URL}/me/api-keys/google-maps`, {
       method: 'DELETE',
       headers: {
         'Content-Type': 'application/json',
@@ -95,7 +101,7 @@ export async function deleteGoogleMapsApiKey(token: string): Promise<{ success: 
 // Fetch full API key (for script loading only - use securely)
 export async function getGoogleMapsApiKey(token: string): Promise<{ api_key: string }> {
   try {
-    const response = await fetch(`${REPLIT_URL}/me/api-keys/google-maps`, {
+    const response = await fetch(`${BASE_URL}/me/api-keys/google-maps`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -119,7 +125,7 @@ export async function getGoogleMapsApiKey(token: string): Promise<{ api_key: str
 // YouTube API Key Management
 export async function saveYouTubeApiKey(token: string, apiKey: string): Promise<SaveApiKeyResponse> {
   try {
-    const response = await fetch(`${REPLIT_URL}/me/api-keys/youtube`, {
+    const response = await fetch(`${BASE_URL}/me/api-keys/youtube`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -143,7 +149,7 @@ export async function saveYouTubeApiKey(token: string, apiKey: string): Promise<
 
 export async function deleteYouTubeApiKey(token: string): Promise<{ success: boolean; message?: string }> {
   try {
-    const response = await fetch(`${REPLIT_URL}/me/api-keys/youtube`, {
+    const response = await fetch(`${BASE_URL}/me/api-keys/youtube`, {
       method: 'DELETE',
       headers: {
         'Content-Type': 'application/json',
@@ -166,7 +172,7 @@ export async function deleteYouTubeApiKey(token: string): Promise<{ success: boo
 
 export async function getYouTubeApiKey(token: string): Promise<{ api_key: string }> {
   try {
-    const response = await fetch(`${REPLIT_URL}/me/api-keys/youtube`, {
+    const response = await fetch(`${BASE_URL}/me/api-keys/youtube`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -302,7 +308,7 @@ export interface ApiError {
 
 // Verify token
 export async function verifyToken(token: string): Promise<VerifyTokenResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/verify-token?token=${encodeURIComponent(token)}`
+  const url = `${BASE_URL.replace(/\/$/, '')}/verify-token?token=${encodeURIComponent(token)}`
   const response = await fetch(url, {
     method: 'GET',
     headers: {
@@ -330,7 +336,7 @@ export async function extractReviews(
   event_date?: string,
   window_size?: number
 ): Promise<ExtractReviewsResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/playstore-extract`
+  const url = `${BASE_URL.replace(/\/$/, '')}/playstore-extract`
   
   const payload: any = {
     token,
@@ -397,7 +403,7 @@ export async function extractReviews(
   } catch (err) {
     console.error('Extraction error:', err)
     if (err instanceof TypeError && err.message.includes('fetch')) {
-      throw new Error(`Network error: ${err.message}. Please check your connection and verify the backend URL: ${REPLIT_URL}`)
+      throw new Error(`Network error: ${err.message}. Please check your connection and verify the backend URL: ${BASE_URL}`)
     }
     if (err instanceof Error) {
       throw err
@@ -410,7 +416,7 @@ export async function extractReviews(
 export async function generateReport(
   payload: GenerateReportPayload
 ): Promise<GenerateReportResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/playstore-single`
+  const url = `${BASE_URL.replace(/\/$/, '')}/playstore-single`
   const response = await fetch(url, {
     method: 'POST',
     headers: {
@@ -470,7 +476,7 @@ export interface GenerateComparisonReportResponse {
 export async function generateComparisonReport(
   payload: GenerateComparisonReportPayload
 ): Promise<GenerateComparisonReportResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/playstore-compare`
+  const url = `${BASE_URL.replace(/\/$/, '')}/playstore-compare`
   const response = await fetch(url, {
     method: 'POST',
     headers: {
@@ -570,7 +576,7 @@ export async function extractYouTubeTrendData(
   timeframe: number,
   region: string
 ): Promise<YouTubeTrendSpotterDataResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/youtube-trend-spotter-data`
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube-trend-spotter-data`
   
   console.log('🔍 [Trend Spotter] Calling endpoint:', url)
   console.log('🔍 [Trend Spotter] Payload:', {
@@ -630,7 +636,7 @@ export async function extractYouTubeTrendData(
 export async function generateYouTubeTrendReport(
   payload: YouTubeTrendSpotterPayload
 ): Promise<YouTubeTrendSpotterResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/youtube-trend-spotter`
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube-trend-spotter`
   
   try {
     const response = await fetch(url, {
@@ -741,7 +747,7 @@ export async function extractYouTubePainPointMinerData(
   timeframe?: number,
   region?: string
 ): Promise<YouTubePainPointMinerDataResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/youtube-pain-point-miner-data`
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube-pain-point-miner-data`
   
   console.log('🔍 [Pain Point Miner Data] Extracting data:', {
     mode,
@@ -832,7 +838,7 @@ export async function extractYouTubePainPointMinerData(
 export async function generateYouTubePainPointReport(
   payload: YouTubePainPointMinerPayload
 ): Promise<YouTubePainPointMinerResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/youtube-pain-point-miner`
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube-pain-point-miner`
   
   console.log('🔍 [Pain Point Miner] Calling endpoint:', url)
   console.log('🔍 [Pain Point Miner] Payload:', {
@@ -996,7 +1002,7 @@ export async function extractYouTubeContentDNAData(
   comments_per_video?: number,
   comment_sort?: 'relevance' | 'time'
 ): Promise<YouTubeContentDNADataResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/youtube-content-dna-data`
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube-content-dna-data`
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -1035,7 +1041,7 @@ export async function extractYouTubeContentDNAData(
 export async function generateYouTubeContentDNAReport(
   payload: YouTubeContentDNAPayload
 ): Promise<YouTubeContentDNAResponse> {
-  const url = `${REPLIT_URL.replace(/\/$/, '')}/youtube-content-dna`
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube-content-dna`
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -1255,7 +1261,7 @@ export async function extractGoogleMapsMarketData(
       delete requestPayload.api_key
     }
     
-    const response = await fetch(`${REPLIT_URL}/google-maps-market-mapper-data`, {
+    const response = await fetch(`${BASE_URL}/google-maps-market-mapper-data`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestPayload),
@@ -1294,7 +1300,7 @@ export async function generateGoogleMapsMarketReport(
       delete requestPayload.api_key
     }
     
-    const response = await fetch(`${REPLIT_URL}/google-maps-market-mapper-report`, {
+    const response = await fetch(`${BASE_URL}/google-maps-market-mapper-report`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestPayload),
