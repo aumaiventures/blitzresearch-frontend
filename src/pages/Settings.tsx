@@ -3,7 +3,7 @@ import { Settings as SettingsIcon, Key, Eye, EyeOff, CheckCircle, X, Loader2 } f
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
-import { saveGoogleMapsApiKey, deleteGoogleMapsApiKey } from '@/lib/api'
+import { saveGoogleMapsApiKey, saveYouTubeApiKey, deleteGoogleMapsApiKey, deleteYouTubeApiKey } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export function Settings() {
@@ -51,13 +51,19 @@ export function Settings() {
     setIsSaving(true)
 
     try {
-      const response = await saveGoogleMapsApiKey(token, trimmedKey)
-      if (response.success) {
-        setSuccess('Google API key saved successfully')
+      // Save to both Google Maps and YouTube endpoints (same key for both)
+      const [mapsResponse, youtubeResponse] = await Promise.all([
+        saveGoogleMapsApiKey(token, trimmedKey),
+        saveYouTubeApiKey(token, trimmedKey),
+      ])
+      
+      if (mapsResponse.success && youtubeResponse.success) {
+        setSuccess('Google API key saved successfully for Maps and YouTube')
         setGoogleApiKey('') // Clear input after saving
         await refreshApiKeyStatus()
       } else {
-        setError(response.message || 'Failed to save API key')
+        const errorMsg = mapsResponse.message || youtubeResponse.message || 'Failed to save API key'
+        setError(errorMsg)
       }
     } catch (err) {
       if (err instanceof Error) {
@@ -84,12 +90,18 @@ export function Settings() {
     setIsDeleting(true)
 
     try {
-      const response = await deleteGoogleMapsApiKey(token)
-      if (response.success) {
+      // Delete from both Google Maps and YouTube endpoints
+      const [mapsResponse, youtubeResponse] = await Promise.all([
+        deleteGoogleMapsApiKey(token).catch(() => ({ success: true })), // Ignore errors if one doesn't exist
+        deleteYouTubeApiKey(token).catch(() => ({ success: true })),
+      ])
+      
+      if (mapsResponse.success || youtubeResponse.success) {
         setSuccess('Google API key removed successfully')
         await refreshApiKeyStatus()
       } else {
-        setError(response.message || 'Failed to remove API key')
+        const errorMsg = mapsResponse.message || youtubeResponse.message || 'Failed to remove API key'
+        setError(errorMsg)
       }
     } catch (err) {
       if (err instanceof Error) {
