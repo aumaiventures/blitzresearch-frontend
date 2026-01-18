@@ -1,0 +1,474 @@
+import { useState, useEffect } from 'react'
+import { Bug, Zap, Download, Rocket, CheckCircle, Loader2, Lock, ChevronDown, ChevronUp, FileText } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { cn, markdownToHtmlReport } from '@/lib/utils'
+import { useAuth } from '@/contexts/AuthContext'
+import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, ReportType, formatCreditsUsed, estimateCredits, getExactCreditEstimate, DataSizeBucket } from '@/lib/credits'
+import { extractReviews, generateReport, type Review, type RatingDistribution } from '@/lib/api'
+import { ReportPreview } from '@/components/ReportPreview'
+import { healthCheckConfig } from '@/lib/reportPreviewConfigs'
+import { generateHealthCheckPreview, type PreviewJson } from '@/lib/previewUtils'
+
+interface NavigationContext {
+  decisionText?: string
+  mode?: string
+  prefillData?: Record<string, string>
+}
+
+interface HealthCheckProps {
+  navigationContext?: NavigationContext | null
+}
+
+export function HealthCheck({ navigationContext }: HealthCheckProps = {}) {
+  const { token, credits, setCredits } = useAuth()
+  // Mode is fixed to health_check
+  const selectedMode = 'Health Check'
+  const [isExtracting, setIsExtracting] = useState(false)
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  
+  // Form data
+  const [playStoreUrl, setPlayStoreUrl] = useState('')
+  const [maxReviews, setMaxReviews] = useState('2000') // Default to 2000
+  
+  // Auto-fill from navigation context
+  useEffect(() => {
+    if (navigationContext?.prefillData) {
+      const { prefillData } = navigationContext
+      
+      // Pre-fill app URL
+      if (prefillData?.playStoreUrl) {
+        setPlayStoreUrl(prefillData.playStoreUrl)
+      }
+    }
+  }, [navigationContext])
+  
+  // Extracted data
+  const [extractedData, setExtractedData] = useState<{
+    reviews: Review[]
+    app_title: string
+    global_stats: RatingDistribution
+    sample_stats: RatingDistribution
+    total_scraped: number
+    clean_reviews: number
+    duplicates: number
+    quality_score: number
+  } | null>(null)
+  
+  // Report data
+  const [reportHtml, setReportHtml] = useState<string | null>(null)
+  const [creditBreakdown, setCreditBreakdown] = useState<{
+    base_credits?: number
+    data_size_bucket?: DataSizeBucket
+    credits_used?: number
+    report_type?: ReportType
+  } | null>(null)
+  
+  // Report preview state
+  const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
+  const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
+
+  // Get report type - fixed to STANDARD for Health Check
+  const getReportType = (): ReportType => 'STANDARD' // 15 credits
+
+  // Estimate credits based on review count
+  const getCreditEstimate = () => {
+    if (!extractedData) return null
+    return estimateCredits(extractedData.clean_reviews, 'reviews', getReportType())
+  }
+
+  const creditEstimate = getCreditEstimate()
+  const estimatedCredits = creditEstimate ? getExactCreditEstimate(getReportType(), creditEstimate.bucket) : null
+  const isDatasetExceeded = creditEstimate?.bucket === 'EXCEEDED'
+  const isLargeDataset = creditEstimate?.bucket === 'LARGE'
+
+  const getCreditsNeeded = (): number => {
+    if (estimatedCredits !== null) return estimatedCredits
+    return CREDIT_TIERS[getReportType()].credits
+  }
+
+  // Allow generation even if exceeded - backend will use random subset
+  const canGenerateReport = extractedData && 
+    hasEnoughCredits(credits, getReportType(), isLargeDataset) && 
+    !isZeroCredits(credits)
+
+  // Bucket reviews by rating
+  const bucketReviews = (reviews: Review[]) => {
+    const oneStar = reviews.filter(r => r.Rating <= 2)
+    const mixed = reviews.filter(r => r.Rating === 3)
+    const fiveStar = reviews.filter(r => r.Rating >= 4)
+    return { oneStar, mixed, fiveStar }
+  }
+
+  // Calculate sample rating distribution from clean reviews
+  const calculateSampleDistribution = (reviews: Review[]): RatingDistribution => {
+    const distribution: RatingDistribution = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 }
+    reviews.forEach(review => {
+      const rating = review.Rating.toString() as keyof RatingDistribution
+      if (distribution[rating] !== undefined) {
+        distribution[rating]++
+      }
+    })
+    return distribution
+  }
+
+  // Generate preview data from extracted reviews
+
+  const handleExtract = async () => {
+    if (!token) {
+      setError('Please log in first')
+      return
+    }
+
+    if (!playStoreUrl.trim()) {
+      setError('Please enter a Play Store URL')
+      return
+    }
+
+    const maxRevs = parseInt(maxReviews, 10)
+    if (isNaN(maxRevs) || maxRevs < 100 || maxRevs > 10000) {
+      setError('Max reviews must be between 100 and 10,000')
+      return
+    }
+
+    setError(null)
+    setIsExtracting(true)
+
+    try {
+      const response = await extractReviews(token, playStoreUrl, maxRevs)
+      
+      // Calculate sample distribution from clean reviews
+      const sampleDistribution = calculateSampleDistribution(response.reviews)
+      
+      setExtractedData({
+        reviews: response.reviews,
+        app_title: response.app_title,
+        global_stats: response.global_stats,
+        sample_stats: sampleDistribution,
+        total_scraped: response.total_scraped,
+        clean_reviews: response.clean_reviews,
+        duplicates: response.duplicates,
+        quality_score: response.quality_score,
+      })
+      
+      // Generate preview data
+      const reviewsForPreview = response.reviews.map(r => ({
+        rating: r.Rating,
+        review_text: r.Review_Text,
+      }))
+      const preview = generateHealthCheckPreview(reviewsForPreview, response.app_title, sampleDistribution)
+      // Convert RatingDistribution to Record<string, number>
+      const ratingsDist: Record<string, number> = {}
+      Object.entries(sampleDistribution).forEach(([k, v]) => {
+        ratingsDist[k.toString()] = v
+      })
+      setPreviewJson({
+        ...preview,
+        ratings_distribution: ratingsDist,
+      })
+      setReportStatus('preview')
+    } catch (err) {
+      if (err instanceof Error) {
+        if (err.message.includes('Invalid token')) {
+          setError('Invalid token. Please log in again.')
+        } else if (err.message.includes('Network error') || err.message.includes('fetch')) {
+          setError('Network error. Please check your connection. If this persists, the backend endpoint may not be available.')
+        } else if (err.message.includes('not found') || err.message.includes('404')) {
+          setError('Extraction endpoint not found. Please verify the backend is running and the endpoint exists.')
+        } else if (err.message.includes('Invalid request') || err.message.includes('Invalid URL')) {
+          setError('Invalid Play Store URL. Please check and try again.')
+        } else if (err.message.includes('No reviews')) {
+          setError('No reviews found for this app. Try a different app or increase max reviews.')
+        } else {
+          setError(err.message || 'Extraction failed. Please try again.')
+        }
+      } else {
+        setError('An unexpected error occurred during extraction.')
+      }
+    } finally {
+      setIsExtracting(false)
+    }
+  }
+
+  const handleGenerateReport = async () => {
+    // ReportPreview component handles confirmation modal
+    await confirmGenerateReport()
+  }
+
+  const confirmGenerateReport = async () => {
+    if (!token || !extractedData) return
+
+    setShowConfirmModal(false)
+    setError(null)
+    setIsGenerating(true)
+
+    try {
+      // Bucket reviews
+      const { oneStar, mixed, fiveStar } = bucketReviews(extractedData.reviews)
+
+      // Prepare payload - fixed to health_check mode
+      const payload = {
+        token,
+        app_name: extractedData.app_title,
+        total_reviews: extractedData.clean_reviews,
+        analysis_mode: 'health_check' as const,
+        report_type: getReportType(), // STANDARD (15 credits)
+        global_rating_distribution: extractedData.global_stats,
+        sample_rating_distribution: extractedData.sample_stats,
+        one_star_reviews: oneStar.map(r => ({
+          Review_Text: r.Review_Text,
+          User_Name: r.User_Name,
+          Thumbs_Up: r.Thumbs_Up,
+          Review_Date: r.Review_Date,
+          Rating: r.Rating,
+        })),
+        mixed_reviews: mixed.map(r => ({
+          Review_Text: r.Review_Text,
+          User_Name: r.User_Name,
+          Thumbs_Up: r.Thumbs_Up,
+          Review_Date: r.Review_Date,
+          Rating: r.Rating,
+        })),
+        five_star_reviews: fiveStar.map(r => ({
+          Review_Text: r.Review_Text,
+          User_Name: r.User_Name,
+          Thumbs_Up: r.Thumbs_Up,
+          Review_Date: r.Review_Date,
+          Rating: r.Rating,
+        })),
+      }
+
+      const response = await generateReport(payload)
+      
+      // Store credit breakdown
+      setCreditBreakdown({
+        base_credits: response.base_credits,
+        data_size_bucket: response.data_size_bucket,
+        credits_used: response.credits_used,
+        report_type: response.report_type,
+      })
+      
+      // Convert markdown to HTML and wrap in full HTML template
+      const htmlReport = markdownToHtmlReport(
+        response.report,
+        extractedData.app_title,
+        extractedData.clean_reviews,
+        undefined,
+        extractedData.total_scraped,
+        extractedData.global_stats,
+        extractedData.sample_stats
+      )
+      
+      setReportHtml(htmlReport)
+      
+      // Update report status to full
+      setReportStatus('full')
+      
+      setCredits(response.credits_remaining)
+    } catch (err: any) {
+      if (err instanceof Error) {
+        if (err.message.includes('Invalid token')) {
+          setError('Invalid token. Please log in again.')
+        } else if (err.message.includes('Insufficient credits')) {
+          setError(err.message)
+        } else if (err.message.includes('volume too large') || err.message.includes('ai_input_units')) {
+          setError(err.message)
+        } else {
+          setError(err.message || 'Report generation failed. Please try again.')
+        }
+      } else {
+        setError('An unexpected error occurred during report generation.')
+      }
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  const handleDownloadCSV = () => {
+    if (!extractedData) return
+
+    const headers = ['Review_Text', 'User_Name', 'Thumbs_Up', 'Review_Date', 'Rating']
+    const rows = extractedData.reviews.map(r => [
+      r.Review_Text,
+      r.User_Name,
+      r.Thumbs_Up,
+      r.Review_Date,
+      r.Rating,
+    ])
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    ].join('\n')
+
+    const blob = new Blob([csvContent], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${extractedData.app_title.replace(/[^a-z0-9]/gi, '_')}.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
+  const handleDownloadReport = () => {
+    if (!reportHtml) return
+
+    const blob = new Blob([reportHtml], { type: 'text/html' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${extractedData?.app_title.replace(/[^a-z0-9]/gi, '_')}_health_check_report.html`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Header Section */}
+      <div className="flex items-start justify-between">
+        <div className="flex-1">
+          {/* Breadcrumb Pill */}
+          <div className="mb-4">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-500/20 text-green-400 border border-green-500/30">
+              Play Store Intelligence
+            </span>
+          </div>
+
+          {/* Page Title */}
+          <div className="flex items-center gap-3 mb-2">
+            <Bug className="w-6 h-6 text-blue-400" />
+            <h1 className="text-4xl font-bold text-black">Health Check</h1>
+          </div>
+
+          {/* Subtitle */}
+          <p className="text-black text-lg">
+            Overall app health, sentiment, and ranked feature requests.
+          </p>
+        </div>
+
+        {/* Credits Card */}
+        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+        </div>
+      </div>
+
+      {/* Step 1: Tool Description */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-4">
+          <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
+            1
+          </div>
+          <h2 className="text-2xl font-semibold text-black">What this tool does</h2>
+        </div>
+
+        <div className="ml-12">
+          <p className="text-black mb-4">
+            Pulls recent Play Store reviews to summarize overall sentiment, top themes, and ranked feature requests. Useful for understanding what users want and how perception is shifting. You can always download raw data for DIY analysis.
+          </p>
+        </div>
+      </div>
+
+      {/* Step 2: Input Form */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-4">
+          <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
+            2
+          </div>
+          <h2 className="text-2xl font-semibold text-black">Input Form</h2>
+        </div>
+
+        <div className="ml-12 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Play Store URL */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-black">Play Store URL</label>
+              <Input
+                type="url"
+                placeholder="https://play.google.com/store/apps/details?id=..."
+                value={playStoreUrl}
+                onChange={(e) => setPlayStoreUrl(e.target.value)}
+                disabled={isExtracting}
+                className="bg-white text-black border-gray-300"
+              />
+            </div>
+
+            {/* Max Reviews */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-black">Max Reviews (Total)</label>
+              <Input
+                type="number"
+                min="100"
+                max="10000"
+                value={maxReviews}
+                onChange={(e) => setMaxReviews(e.target.value)}
+                disabled={isExtracting}
+                className="bg-white text-black border-gray-300"
+              />
+            </div>
+          </div>
+
+          {/* Error Message */}
+          {error && (
+            <div className="bg-red-500/20 border border-red-500/30 rounded-lg p-3 text-red-400 text-sm">
+              {error}
+            </div>
+          )}
+
+          {/* Extract Button */}
+          <div className="flex items-start gap-4">
+            <Button
+              onClick={handleExtract}
+              disabled={isExtracting || !playStoreUrl.trim()}
+              className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
+            >
+              {isExtracting ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Extracting...
+                </>
+              ) : (
+                <>
+                  <Zap className="w-4 h-4 mr-2" />
+                  Extract Data (FREE)
+                </>
+              )}
+            </Button>
+            <div className="flex-1">
+              <p className="text-sm text-gray-600">
+                Tip: Extraction is always free. AI report cost only applies when you generate the report.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Step 3: Report Preview */}
+      {extractedData && (
+        <ReportPreview
+          extractedCount={extractedData.clean_reviews}
+          previewJson={previewJson}
+          reportStatus={reportStatus}
+          reportHtml={reportHtml}
+          onDownloadCSV={handleDownloadCSV}
+          onGenerateReport={handleGenerateReport}
+          onDownloadPDF={reportStatus === 'full' ? handleDownloadReport : undefined}
+          credits={credits}
+          estimatedCredits={estimatedCredits}
+          isGenerating={isGenerating}
+          canGenerate={canGenerateReport && !isZeroCredits(credits)}
+          isLargeDataset={isLargeDataset}
+          isDatasetExceeded={isDatasetExceeded}
+          toolConfig={healthCheckConfig}
+          previewContext={{ appTitle: extractedData.app_title }}
+        />
+      )}
+    </div>
+  )
+}
+
