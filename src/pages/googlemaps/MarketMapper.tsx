@@ -9,8 +9,12 @@ import {
   extractGoogleMapsMarketData,
   generateGoogleMapsMarketReport,
   saveGoogleMapsApiKey,
+  saveYouTubeApiKey,
   getGoogleMapsApiKey,
+  getYouTubeApiKey,
   getApiKeyStatus,
+  hasGoogleApiKey,
+  getMaskedGoogleApiKey,
   type GoogleMapsMarketDataResponse,
   type GoogleMapsMarketReportResponse
 } from '@/lib/api'
@@ -47,8 +51,8 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
   const [error, setError] = useState<string | null>(null)
   const [showApiKeyInstructions, setShowApiKeyInstructions] = useState(false)
   
-  // Step 1: API Key
-  const hasSavedKey = apiKeyStatus?.google_maps?.has_key ?? false
+  // Step 1: Google API Key (same for Maps and YouTube)
+  const hasSavedKey = hasGoogleApiKey(apiKeyStatus)
   const [googleMapsApiKey, setGoogleMapsApiKey] = useState('')
   const [saveKeyToAccount, setSaveKeyToAccount] = useState(true) // Default ON
   const [fullApiKeyForScript, setFullApiKeyForScript] = useState<string>('') // Full key for script loading only
@@ -80,12 +84,19 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
     }
   }, [navigationContext])
 
-  // Fetch full API key when saved key exists (for script loading)
+  // Fetch full API key when saved key exists (for script loading) - try Maps first, then YouTube
   useEffect(() => {
     const fetchFullKey = async () => {
       if (hasSavedKey && token && !fullApiKeyForScript) {
         try {
-          const response = await getGoogleMapsApiKey(token)
+          // Try Maps endpoint first
+          let response
+          try {
+            response = await getGoogleMapsApiKey(token)
+          } catch {
+            // If Maps fails, try YouTube endpoint (same key)
+            response = await getYouTubeApiKey(token)
+          }
           if (response.api_key) {
             setFullApiKeyForScript(response.api_key)
             // Don't set googleMapsApiKey to full key - keep it masked in UI
@@ -199,12 +210,12 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
     // Check if we have a saved key or a provided key
     const providedKey = googleMapsApiKey.trim()
     if (!hasSavedKey && !providedKey) {
-      setError('Please enter your Google Maps API key')
+      setError('Please enter your Google API key (used for both Maps and YouTube)')
       return
     }
 
     if (!hasSavedKey && providedKey && (!providedKey.startsWith('AIza') || providedKey.length < 20)) {
-      setError('Invalid API key. Please enter a valid Google Maps API key.')
+      setError('Invalid API key. Please enter a valid Google API key.')
       return
     }
 
@@ -226,18 +237,22 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
       if (!hasSavedKey && providedKey && saveKeyToAccount) {
         setIsSavingKey(true)
         try {
-          console.log('💾 [Market Mapper] Saving API key to account...')
-          const saveResponse = await saveGoogleMapsApiKey(token, providedKey)
-          console.log('✅ [Market Mapper] API key save response:', saveResponse)
+          console.log('💾 [Market Mapper] Saving Google API key to account (both Maps and YouTube)...')
+          // Save to both endpoints since it's the same key
+          const [mapsResponse, youtubeResponse] = await Promise.all([
+            saveGoogleMapsApiKey(token, providedKey),
+            saveYouTubeApiKey(token, providedKey),
+          ])
+          console.log('✅ [Market Mapper] API key save response:', { mapsResponse, youtubeResponse })
           
           // Wait for status refresh to complete
           await refreshApiKeyStatus()
           
-          // Verify the key was saved
+          // Verify the key was saved (check either Maps or YouTube since it's the same key)
           const updatedStatus = await getApiKeyStatus(token)
           console.log('✅ [Market Mapper] Updated API key status:', updatedStatus)
           
-          if (!updatedStatus?.google_maps?.has_key) {
+          if (!hasGoogleApiKey(updatedStatus)) {
             console.warn('⚠️ [Market Mapper] API key status not updated after save')
             setError('API key saved but status not updated. Please refresh the page.')
           } else {
@@ -500,7 +515,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
             <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
               1
             </div>
-            <h2 className="text-2xl font-semibold text-black">Connect your Google Maps API key</h2>
+            <h2 className="text-2xl font-semibold text-black">Connect your Google API key</h2>
           </div>
 
           <div className="ml-12 space-y-4">
@@ -508,7 +523,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
             <div className="space-y-3">
               <div className="space-y-2">
                 <label htmlFor="apiKey" className="text-sm font-medium text-black">
-                  Google Maps API Key <span className="text-red-500">*</span>
+                  Google API Key <span className="text-red-500">*</span>
                 </label>
                 <Input
                   id="apiKey"
@@ -518,7 +533,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
                     setGoogleMapsApiKey(e.target.value)
                     setError(null)
                   }}
-                  placeholder="Enter your Google Maps API key"
+                  placeholder="Enter your Google API key"
                   className="bg-white text-black border-gray-300"
                 />
                 <p className="text-xs text-gray-600">
@@ -817,7 +832,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
             
             const reasons = []
             if (!token) reasons.push('Missing access token')
-            if (!hasApiKey) reasons.push('Missing Google Maps API key')
+            if (!hasApiKey) reasons.push('Missing Google API key')
             if (!query.trim()) reasons.push('Missing query')
             if (!geography.trim()) reasons.push('Missing geography')
             if (isExtracting) reasons.push('Currently extracting')

@@ -3,7 +3,7 @@ import { Settings as SettingsIcon, Key, Eye, EyeOff, CheckCircle, X, Loader2 } f
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
-import { saveGoogleMapsApiKey, saveYouTubeApiKey, deleteGoogleMapsApiKey, deleteYouTubeApiKey } from '@/lib/api'
+import { saveGoogleMapsApiKey, saveYouTubeApiKey, deleteGoogleMapsApiKey, deleteYouTubeApiKey, hasGoogleApiKey, getMaskedGoogleApiKey } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export function Settings() {
@@ -16,8 +16,8 @@ export function Settings() {
   const [success, setSuccess] = useState<string | null>(null)
 
   // Check if key is saved (same key for both Maps and YouTube)
-  const hasSavedKey = (apiKeyStatus?.google_maps?.has_key ?? false) || (apiKeyStatus?.youtube?.has_key ?? false)
-  const maskedKey = apiKeyStatus?.google_maps?.masked_key || apiKeyStatus?.youtube?.masked_key
+  const hasSavedKey = hasGoogleApiKey(apiKeyStatus)
+  const maskedKey = getMaskedGoogleApiKey(apiKeyStatus)
 
   // Clear messages after 3 seconds
   useEffect(() => {

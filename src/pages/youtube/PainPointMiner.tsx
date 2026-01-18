@@ -10,8 +10,11 @@ import {
   extractYouTubePainPointMinerData,
   generateYouTubePainPointReport,
   verifyToken,
+  saveGoogleMapsApiKey,
   saveYouTubeApiKey,
+  getGoogleMapsApiKey,
   getYouTubeApiKey,
+  hasGoogleApiKey,
   type YouTubeVideo,
   type YouTubePainPointMinerResponse
 } from '@/lib/api'
@@ -35,7 +38,7 @@ export function PainPointMiner() {
   const [timeframe, setTimeframe] = useState('30')
   const [region, setRegion] = useState('US')
   const [commentVolume, setCommentVolume] = useState('500')
-  const hasSavedKey = apiKeyStatus?.youtube?.has_key ?? false
+  const hasSavedKey = hasGoogleApiKey(apiKeyStatus)
   const [youtubeApiKey, setYoutubeApiKey] = useState<string>('')
   const [showApiKey, setShowApiKey] = useState(false)
   const [saveKeyToAccount, setSaveKeyToAccount] = useState(true) // Default ON
@@ -78,12 +81,19 @@ export function PainPointMiner() {
     report_type?: ReportType
   } | null>(null)
 
-  // Fetch full API key when saved key exists
+  // Fetch full API key when saved key exists (try YouTube first, then Maps)
   useEffect(() => {
     const fetchFullKey = async () => {
       if (hasSavedKey && token && !fullApiKeyForUse) {
         try {
-          const response = await getYouTubeApiKey(token)
+          // Try YouTube endpoint first
+          let response
+          try {
+            response = await getYouTubeApiKey(token)
+          } catch {
+            // If YouTube fails, try Maps endpoint (same key)
+            response = await getGoogleMapsApiKey(token)
+          }
           if (response.api_key) {
             setFullApiKeyForUse(response.api_key)
           }
@@ -119,7 +129,7 @@ export function PainPointMiner() {
     const apiKeyToUse = hasSavedKey ? fullApiKeyForUse : youtubeApiKey.trim()
     
     if (!apiKeyToUse) {
-      setError('Please enter a YouTube API key')
+      setError('Please enter a Google API key (used for both YouTube and Maps)')
       return
     }
 
@@ -154,7 +164,11 @@ export function PainPointMiner() {
       // Save key if user provided a new one and wants to save it
       if (!hasSavedKey && youtubeApiKey.trim() && saveKeyToAccount) {
         try {
-          await saveYouTubeApiKey(token, youtubeApiKey.trim())
+          // Save to both endpoints since it's the same key
+          await Promise.all([
+            saveGoogleMapsApiKey(token, youtubeApiKey.trim()),
+            saveYouTubeApiKey(token, youtubeApiKey.trim()),
+          ])
           await refreshApiKeyStatus()
         } catch (saveErr) {
           console.error('Failed to save API key:', saveErr)
@@ -703,17 +717,17 @@ export function PainPointMiner() {
             <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
               3
             </div>
-            <h2 className="text-2xl font-semibold text-black">YouTube API Key</h2>
+            <h2 className="text-2xl font-semibold text-black">Google API Key</h2>
           </div>
 
           <div className="ml-12 space-y-4">
             <div className="space-y-3">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-black">YouTube API Key <span className="text-red-500">*</span></label>
+                <label className="text-sm font-medium text-black">Google API Key <span className="text-red-500">*</span></label>
                 <div className="flex-1 relative">
                   <Input
                     type={showApiKey ? 'text' : 'password'}
-                    placeholder="Enter your YouTube API key"
+                    placeholder="Enter your Google API key"
                     value={youtubeApiKey}
                     onChange={(e) => {
                       setYoutubeApiKey(e.target.value)

@@ -11,6 +11,11 @@ import {
   generateYouTubeTrendReport,
   verifyToken,
   getApiKeyStatus,
+  getYouTubeApiKey,
+  saveGoogleMapsApiKey,
+  saveYouTubeApiKey,
+  hasGoogleApiKey,
+  getMaskedGoogleApiKey,
   type YouTubeVideo,
   type YouTubeTrendSpotterDataResponse,
   type YouTubeTrendSpotterResponse
@@ -34,8 +39,8 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
   const [showApiKey, setShowApiKey] = useState(false)
   const [showApiKeyInstructions, setShowApiKeyInstructions] = useState(false)
   
-  // Step 1: YouTube API Key
-  const hasSavedKey = apiKeyStatus?.youtube?.has_key ?? false
+  // Step 1: Google API Key (same for YouTube and Maps)
+  const hasSavedKey = hasGoogleApiKey(apiKeyStatus)
   const [youtubeApiKey, setYoutubeApiKey] = useState<string>('')
   const [saveKeyToAccount, setSaveKeyToAccount] = useState(true) // Default ON
   const [fullApiKeyForUse, setFullApiKeyForUse] = useState<string>('') // Full key for API calls
@@ -83,12 +88,20 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
     report_type?: ReportType
   } | null>(null)
 
-  // Fetch full API key when saved key exists
+  // Fetch full API key when saved key exists (try YouTube first, then Maps)
   useEffect(() => {
     const fetchFullKey = async () => {
       if (hasSavedKey && token && !fullApiKeyForUse) {
         try {
-          const response = await getYouTubeApiKey(token)
+          // Try YouTube endpoint first
+          let response
+          try {
+            response = await getYouTubeApiKey(token)
+          } catch {
+            // If YouTube fails, try Maps endpoint (same key)
+            const { getGoogleMapsApiKey } = await import('@/lib/api')
+            response = await getGoogleMapsApiKey(token)
+          }
           if (response.api_key) {
             setFullApiKeyForUse(response.api_key)
           }
@@ -128,7 +141,7 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
     
     if (!apiKeyToUse) {
       console.error('❌ [Trend Spotter] No API key')
-      setError('Please enter a YouTube API key')
+      setError('Please enter a Google API key (used for both YouTube and Maps)')
       return
     }
 
@@ -150,12 +163,16 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
     setIsExtracting(true)
 
     try {
-      // Save key if user provided a new one and wants to save it
+      // Save key if user provided a new one and wants to save it (save to BOTH endpoints)
       if (!hasSavedKey && youtubeApiKey.trim() && saveKeyToAccount) {
         try {
-          console.log('💾 [Trend Spotter] Saving API key to account...')
-          const saveResponse = await saveYouTubeApiKey(token, youtubeApiKey.trim())
-          console.log('✅ [Trend Spotter] API key save response:', saveResponse)
+          console.log('💾 [Trend Spotter] Saving Google API key to account (both Maps and YouTube)...')
+          // Save to both endpoints since it's the same key
+          const [mapsResponse, youtubeResponse] = await Promise.all([
+            saveGoogleMapsApiKey(token, youtubeApiKey.trim()),
+            saveYouTubeApiKey(token, youtubeApiKey.trim()),
+          ])
+          console.log('✅ [Trend Spotter] API key save response:', { mapsResponse, youtubeResponse })
           
           // Wait for status refresh to complete
           await refreshApiKeyStatus()
@@ -560,18 +577,18 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
             )}>
               2
             </div>
-            <h2 className="text-2xl font-semibold text-black">YouTube API Key</h2>
+            <h2 className="text-2xl font-semibold text-black">Google API Key</h2>
           </div>
 
           <div className="ml-12 space-y-4">
             {/* Show input for new key */}
             <div className="space-y-3">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-black">YouTube API Key <span className="text-red-500">*</span></label>
+                <label className="text-sm font-medium text-black">Google API Key <span className="text-red-500">*</span></label>
                 <div className="flex-1 relative">
                   <Input
                     type={showApiKey ? 'text' : 'password'}
-                    placeholder="Enter your YouTube API key"
+                    placeholder="Enter your Google API key"
                     value={youtubeApiKey}
                     onChange={(e) => {
                       setYoutubeApiKey(e.target.value)

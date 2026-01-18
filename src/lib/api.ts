@@ -25,6 +25,22 @@ export interface ApiKeyStatus {
   }
 }
 
+/**
+ * Helper function to check if Google API key exists (checks both Maps and YouTube since it's the same key)
+ */
+export function hasGoogleApiKey(apiKeyStatus: ApiKeyStatus | null): boolean {
+  if (!apiKeyStatus) return false
+  return (apiKeyStatus.google_maps?.has_key ?? false) || (apiKeyStatus.youtube?.has_key ?? false)
+}
+
+/**
+ * Helper function to get masked Google API key (checks both Maps and YouTube)
+ */
+export function getMaskedGoogleApiKey(apiKeyStatus: ApiKeyStatus | null): string | undefined {
+  if (!apiKeyStatus) return undefined
+  return apiKeyStatus.google_maps?.masked_key || apiKeyStatus.youtube?.masked_key
+}
+
 export interface SaveApiKeyResponse {
   success: boolean
   message?: string
