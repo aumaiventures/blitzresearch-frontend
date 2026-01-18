@@ -118,21 +118,20 @@ export function generateBugHunterPreview(
     }
   })
 
-  const topIssues = Object.entries(issueKeywords)
-    .sort((a, b) => b[1] - a[1])
+  // Get sample quotes from negative reviews (more exciting than keywords)
+  const sampleQuotes = negativeReviews
+    .filter((r) => r.review_text && r.review_text.length > 30)
     .slice(0, 3)
-    .map(([label]) => ({ label }))
+    .map((r) => ({
+      text: r.review_text!.substring(0, 120) + (r.review_text!.length > 120 ? '...' : ''),
+      rating: r.rating,
+    }))
 
   return {
     count: total,
-    top_issues: topIssues,
-    sample_quotes: negativeReviews
-      .filter((r) => r.review_text && r.review_text.length > 20)
-      .slice(0, 2)
-      .map((r) => ({
-        text: r.review_text!.substring(0, 100) + (r.review_text!.length > 100 ? '...' : ''),
-        rating: r.rating,
-      })),
+    sample_quotes: sampleQuotes,
+    negative_count: negativeReviews.length,
+    negative_pct: total > 0 ? Math.round((negativeReviews.length / total) * 100) : 0,
   }
 }
 
@@ -228,30 +227,27 @@ export function generatePainPointPreview(
     }
   })
 
-  const topIssues = Object.entries(painKeywords)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([label]) => ({ label }))
-
   // Sentiment breakdown
   const positive = comments.filter((c) => c.sentiment === 'positive').length
   const neutral = comments.filter((c) => c.sentiment === 'neutral').length
   const negative = comments.filter((c) => c.sentiment === 'negative').length
 
+  // Get sample quotes from negative/complaint comments (more exciting than keywords)
+  const sampleQuotes = comments
+    .filter((c) => c.text && c.text.length > 30)
+    .slice(0, 3)
+    .map((c) => ({
+      text: c.text!.substring(0, 120) + (c.text!.length > 120 ? '...' : ''),
+    }))
+
   return {
     count: total,
-    top_issues: topIssues,
     sentiment_breakdown: {
       positive_pct: Math.round((positive / total) * 100),
       neutral_pct: Math.round((neutral / total) * 100),
       negative_pct: Math.round((negative / total) * 100),
     },
-    sample_quotes: comments
-      .filter((c) => c.text && c.text.length > 20)
-      .slice(0, 2)
-      .map((c) => ({
-        text: c.text!.substring(0, 100) + (c.text!.length > 100 ? '...' : ''),
-      })),
+    sample_quotes: sampleQuotes,
   }
 }
 

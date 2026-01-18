@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn, markdownToHtmlReport } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
-import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, formatCreditsUsed, DataSizeBucket, ReportType } from '@/lib/credits'
+import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, formatCreditsUsed, DataSizeBucket, ReportType, getExactCreditEstimate } from '@/lib/credits'
 import { 
   extractReviews, 
   generateComparisonReport, 
@@ -12,6 +12,9 @@ import {
   type RatingDistribution,
   type AppComparatorApp
 } from '@/lib/api'
+import { ReportPreview } from '@/components/ReportPreview'
+import { appComparatorConfig } from '@/lib/reportPreviewConfigs'
+import { generateAppComparatorPreview, type PreviewJson } from '@/lib/previewUtils'
 
 interface NavigationContext {
   decisionText?: string
@@ -73,6 +76,12 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
   
   // Extracted data - array of apps
   const [extractedApps, setExtractedApps] = useState<ExtractedAppData[]>([])
+  
+  // Report preview state
+  const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
+  const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
+  const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary']))
   
   // Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -187,6 +196,14 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
       }
       
       setExtractedApps(extracted)
+      
+      // Generate preview
+      const preview = generateAppComparatorPreview(extracted.map(app => ({
+        app_title: app.app_title,
+        reviews: app.reviews.map(r => ({ rating: r.Rating }))
+      })))
+      setPreviewJson(preview)
+      setReportStatus('extracted')
     } catch (err) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -210,16 +227,23 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
     }
   }
 
-  const handleGenerateReport = async () => {
+  const handleGenerateReport = () => {
+    if (!token || extractedApps.length === 0) return
+    setShowConfirmModal(true)
+  }
+
+  const confirmGenerateReport = async () => {
     if (!token || extractedApps.length === 0) return
 
     if (!hasEnoughCredits(credits, 'DEEP')) {
       setError(`Insufficient credits. Need ${CREDIT_TIERS.DEEP.credits} credits (you have ${credits}).`)
+      setShowConfirmModal(false)
       return
     }
 
     setError(null)
     setIsGenerating(true)
+    setShowConfirmModal(false)
 
     try {
       // Prepare apps data for backend
@@ -284,6 +308,7 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
       
       setReportHtml(htmlReport)
       setCredits(response.credits_remaining)
+      setReportStatus('full')
     } catch (err) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -681,151 +706,35 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
         </div>
       )}
 
-      {/* Step 5: Output Options (Conditional) */}
-      {extractedApps.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
-              5
-            </div>
-            <h2 className="text-2xl font-semibold text-black">Output Options</h2>
-          </div>
-
-          <div className="ml-12 grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* DIY Analysis Card */}
-            <div className="bg-[#1a1d29] border border-white/10 rounded-xl p-6 relative group">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xl font-semibold text-white">📥 DIY Analysis</h3>
-                  <span className="text-green-400 font-bold text-lg">FREE</span>
-                </div>
-                <p className="text-gray-300 text-sm">
-                  Download merged review data and analyze manually.
-                </p>
-                <Button
-                  onClick={handleDownloadCSV}
-                  variant="outline"
-                  className="w-full justify-center border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors"
-                >
-                  <Download className="w-4 h-4 mr-2" />
-                  Download Merged CSV
-                </Button>
-              </div>
-            </div>
-
-            {/* AI Report Card */}
-            <div className="bg-[#1a1d29] border border-white/10 rounded-xl p-6 relative group">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xl font-semibold text-white">
-                    {selectedMode === '2-App' ? '🧠 2-App Comparison Report' : '🧠 3-App Comparison Report'}
-                  </h3>
-                  <span className="text-red-400 font-bold text-lg">{getCreditsNeeded()} Credits</span>
-                </div>
-                <p className="text-gray-300 text-sm">
-                  AI-powered side-by-side comparison analysis.
-                </p>
-
-                {reportHtml ? (
-                  <Button
-                    onClick={handleDownloadReport}
-                    className="w-full bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white font-medium py-3 rounded-lg shadow-lg shadow-green-500/30 transition-all"
-                  >
-                    <FileDown className="w-4 h-4 mr-2" />
-                    Download Comparison Report
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={handleGenerateReport}
-                    className="w-full bg-gradient-to-r from-blue-500 via-cyan-500 to-emerald-500 hover:from-blue-600 hover:via-cyan-600 hover:to-emerald-600 text-white font-medium py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all"
-                    disabled={isGenerating || !canGenerateReport || isZeroCredits(credits)}
-                  >
-                    {isGenerating ? (
-                      <span className="flex items-center">
-                        <Loader2 className="animate-spin mr-2" />
-                        Generating Report...
-                      </span>
-                    ) : (
-                      <>
-                        <Rocket className="w-4 h-4 mr-2" fill="currentColor" />
-                        Generate Report
-                      </>
-                    )}
-                  </Button>
-                )}
-                <div className="mt-2 text-xs text-gray-400 text-center">
-                  {reportHtml ? (
-                    creditBreakdown ? (
-                      <div className="space-y-1">
-                        <div>Credits Used: {formatCreditsUsed(
-                          creditBreakdown.base_credits,
-                          creditBreakdown.data_size_bucket,
-                          creditBreakdown.credits_used,
-                          creditBreakdown.report_type
-                        )}</div>
-                      </div>
-                    ) : null
-                  ) : (
-                    <>
-                      {getCreditsNeeded()} credits (depends on total reviews)
-                      <div className="mt-1 text-xs text-gray-500">
-                        Base: {CREDIT_TIERS.DEEP.credits} credits, +10 for large datasets
-                      </div>
-                    </>
-                  )}
-                </div>
-                {getLowCreditWarning(credits, 'DEEP') && extractedApps.length > 0 && (
-                  <div className={cn(
-                    "mt-2 text-xs text-center",
-                    credits === 0 || credits < CREDIT_TIERS.DEEP.credits
-                      ? "text-red-400"
-                      : "text-yellow-400"
-                  )}>
-                    {getLowCreditWarning(credits, 'DEEP')}
-                  </div>
-                )}
-                {isZeroCredits(credits) && (
-                  <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                    Top up credits
-                  </Button>
-                )}
-                {isLowCredits(credits) && !isZeroCredits(credits) && hasEnoughCredits(credits, 'DEEP') && (
-                  <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                    Top up credits
-                  </Button>
-                )}
-                {error && (
-                  <div className="text-red-400 text-sm text-center p-2 bg-red-900/20 border border-red-700/50 rounded">
-                    {error}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Step 6: Report Display (Conditional) */}
-      {reportHtml && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
-              6
-            </div>
-            <h2 className="text-2xl font-semibold text-black">Comparison Report</h2>
-          </div>
-
-          <div className="ml-12">
-            <div className="bg-white rounded-lg border border-gray-300 overflow-hidden" style={{ height: '800px' }}>
-              <iframe
-                srcDoc={reportHtml}
-                className="w-full h-full border-0"
-                title="BlitzResearch Comparison Report"
-                sandbox="allow-same-origin allow-scripts"
-              />
-            </div>
-          </div>
-        </div>
+      {/* Report Preview */}
+      {extractedApps.length > 0 && previewJson && (
+        <ReportPreview
+          extractedCount={totalReviewsExtracted}
+          previewJson={previewJson}
+          reportStatus={reportStatus}
+          reportHtml={reportHtml}
+          onDownloadCSV={handleDownloadCSV}
+          onGenerateReport={handleGenerateReport}
+          onDownloadPDF={handleDownloadReport}
+          credits={credits}
+          estimatedCredits={getExactCreditEstimate('DEEP', totalReviewsExtracted, 'reviews')}
+          isGenerating={isGenerating}
+          canGenerate={canGenerateReport}
+          toolConfig={appComparatorConfig}
+          showConfirmModal={showConfirmModal}
+          onConfirmGenerate={confirmGenerateReport}
+          onCancelGenerate={() => setShowConfirmModal(false)}
+          expandedSections={expandedSections}
+          onToggleSection={(sectionId) => {
+            const newExpanded = new Set(expandedSections)
+            if (newExpanded.has(sectionId)) {
+              newExpanded.delete(sectionId)
+            } else {
+              newExpanded.add(sectionId)
+            }
+            setExpandedSections(newExpanded)
+          }}
+        />
       )}
     </div>
   )

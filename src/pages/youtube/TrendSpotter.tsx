@@ -20,6 +20,9 @@ import {
   type YouTubeTrendSpotterDataResponse,
   type YouTubeTrendSpotterResponse
 } from '@/lib/api'
+import { ReportPreview } from '@/components/ReportPreview'
+import { trendSpotterConfig } from '@/lib/reportPreviewConfigs'
+import { generateTrendSpotterPreview, type PreviewJson } from '@/lib/previewUtils'
 
 interface NavigationContext {
   decisionText?: string
@@ -77,6 +80,12 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
     timeframe: number
     region: string
   } | null>(null)
+  
+  // Report preview state
+  const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
+  const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
+  const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary']))
   
   // Step 5: Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -219,6 +228,14 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
       }))
       setExtractedComments(commentsWithUrls)
       setExtractionStats(response.stats)
+      
+      // Generate preview
+      const preview = generateTrendSpotterPreview(
+        response.csv_data || [],
+        commentsWithUrls.map(c => ({ text: c.Comment_Text }))
+      )
+      setPreviewJson(preview)
+      setReportStatus('extracted')
     } catch (err) {
       console.error('❌ [Trend Spotter] Extraction error:', err)
       if (err instanceof Error) {
@@ -239,30 +256,39 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
     }
   }
 
-  const handleGenerateReport = async () => {
+  const handleGenerateReport = () => {
+    if (!token || !extractedVideos.length) return
+    setShowConfirmModal(true)
+  }
+
+  const confirmGenerateReport = async () => {
     console.log('🔍 [Trend Spotter] Generate Report button clicked')
     
     if (!token) {
       console.error('❌ [Trend Spotter] No token')
       setError('Please log in first')
+      setShowConfirmModal(false)
       return
     }
     
     if (!extractedVideos.length) {
       console.error('❌ [Trend Spotter] No extracted videos')
       setError('Please extract data first')
+      setShowConfirmModal(false)
       return
     }
 
     if (!hasEnoughCredits(credits, 'QUICK')) {
       console.error('❌ [Trend Spotter] Insufficient credits:', credits)
       setError(`Insufficient credits. Need ${CREDIT_TIERS.QUICK.credits} credits (you have ${credits}).`)
+      setShowConfirmModal(false)
       return
     }
 
     console.log('✅ [Trend Spotter] Starting report generation...')
     setError(null)
     setIsGenerating(true)
+    setShowConfirmModal(false)
 
     // Use saved key if available, otherwise use user-entered key
     const apiKeyToUse = hasSavedKey ? fullApiKeyForUse : youtubeApiKey.trim()
@@ -294,6 +320,7 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
       setReportResponse(response)
       setReportHtml(response.report)
       setCredits(response.credits_remaining)
+      setReportStatus('full')
     } catch (err) {
       console.error('❌ [Trend Spotter] Report generation error:', err)
       if (err instanceof Error) {
@@ -845,8 +872,54 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
         </div>
       )}
 
-      {/* Step 4: Output Options (or Step 3 if API key is saved, only after extraction) */}
-      {extractedVideos.length > 0 && (
+      {/* Report Preview */}
+      {extractedVideos.length > 0 && previewJson && (
+        <ReportPreview
+          extractedCount={extractionStats?.comments_collected || 0}
+          previewJson={previewJson}
+          reportStatus={reportStatus}
+          reportHtml={reportHtml}
+          onDownloadCSV={() => {
+            handleDownloadVideoListCSV()
+            handleDownloadCommentsCSV()
+          }}
+          onGenerateReport={handleGenerateReport}
+          onDownloadPDF={() => {
+            if (reportHtml) {
+              const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
+              const link = document.createElement('a')
+              const url = URL.createObjectURL(blob)
+              link.setAttribute('href', url)
+              link.setAttribute('download', `trend_spotter_report_${topic.replace(/[^a-z0-9]/gi, '_')}.html`)
+              link.style.visibility = 'hidden'
+              document.body.appendChild(link)
+              link.click()
+              document.body.removeChild(link)
+            }
+          }}
+          credits={credits}
+          estimatedCredits={extractionStats?.comments_collected ? getExactCreditEstimate('QUICK', extractionStats.comments_collected, 'comments') : CREDIT_TIERS.QUICK.credits}
+          isGenerating={isGenerating}
+          canGenerate={extractedVideos.length > 0 && !isZeroCredits(credits) && hasEnoughCredits(credits, 'QUICK')}
+          toolConfig={trendSpotterConfig}
+          showConfirmModal={showConfirmModal}
+          onConfirmGenerate={confirmGenerateReport}
+          onCancelGenerate={() => setShowConfirmModal(false)}
+          expandedSections={expandedSections}
+          onToggleSection={(sectionId) => {
+            const newExpanded = new Set(expandedSections)
+            if (newExpanded.has(sectionId)) {
+              newExpanded.delete(sectionId)
+            } else {
+              newExpanded.add(sectionId)
+            }
+            setExpandedSections(newExpanded)
+          }}
+        />
+      )}
+
+      {/* Step 4: Output Options (or Step 3 if API key is saved, only after extraction) - OLD, REPLACED BY ReportPreview */}
+      {false && extractedVideos.length > 0 && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
@@ -1019,8 +1092,8 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
         </div>
       )}
 
-      {/* Step 6: Report Download (or Step 5 if API key is saved, after generation) */}
-      {reportHtml && !isGenerating && (
+      {/* Step 6: Report Download (or Step 5 if API key is saved, after generation) - OLD, REPLACED BY ReportPreview */}
+      {false && reportHtml && !isGenerating && (
         <div className="space-y-4">
           <div className="flex items-center gap-4">
             <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">

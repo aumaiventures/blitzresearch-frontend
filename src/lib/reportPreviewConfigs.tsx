@@ -139,32 +139,25 @@ export const bugHunterConfig: ToolConfig = {
               Analyzed {previewJson.count.toLocaleString()} reviews to identify critical bugs and issues.
             </p>
           </div>
-          {previewJson.top_issues && previewJson.top_issues.length > 0 && (
+          {previewJson.sample_quotes && previewJson.sample_quotes.length > 0 && (
             <div>
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">Top Issue Categories</h4>
-              <div className="space-y-2">
-                {previewJson.top_issues.slice(0, 3).map((issue, idx) => (
-                  <div key={idx} className="text-sm text-gray-600">
-                    • {issue.label}
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">Sample User Complaints</h4>
+              <div className="space-y-3">
+                {previewJson.sample_quotes.slice(0, 2).map((quote, idx) => (
+                  <div key={idx} className="p-3 bg-red-50 border-l-4 border-red-400 rounded">
+                    <p className="text-sm text-gray-800 italic">
+                      "{quote.text}"
+                    </p>
+                    {quote.rating && (
+                      <p className="text-xs text-gray-500 mt-1">
+                        {quote.rating}★ review
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
           )}
-        </div>
-      ),
-    },
-    {
-      id: 'top-issues',
-      title: 'Top Issue Clusters',
-      previewSection: true,
-      renderPreview: (previewJson) => (
-        <div className="space-y-3">
-          {previewJson.top_issues?.slice(0, 3).map((issue, idx) => (
-            <div key={idx} className="p-3 bg-gray-50 rounded border border-gray-200">
-              <div className="text-sm font-semibold text-gray-900">{issue.label}</div>
-            </div>
-          ))}
         </div>
       ),
     },
@@ -328,13 +321,15 @@ export const painPointMinerConfig: ToolConfig = {
               Analyzed {previewJson.count.toLocaleString()} comments to extract user pain points and complaints.
             </p>
           </div>
-          {previewJson.top_issues && previewJson.top_issues.length > 0 && (
+          {previewJson.sample_quotes && previewJson.sample_quotes.length > 0 && (
             <div>
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">Top Pain Points</h4>
-              <div className="space-y-2">
-                {previewJson.top_issues.slice(0, 3).map((issue, idx) => (
-                  <div key={idx} className="text-sm text-gray-600">
-                    • {issue.label}
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">Sample User Complaints</h4>
+              <div className="space-y-3">
+                {previewJson.sample_quotes.slice(0, 2).map((quote, idx) => (
+                  <div key={idx} className="p-3 bg-red-50 border-l-4 border-red-400 rounded">
+                    <p className="text-sm text-gray-800 italic">
+                      "{quote.text}"
+                    </p>
                   </div>
                 ))}
               </div>

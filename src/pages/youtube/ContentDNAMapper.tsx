@@ -20,6 +20,9 @@ import {
   type YouTubeContentDNAResponse,
   type YouTubeComment
 } from '@/lib/api'
+import { ReportPreview } from '@/components/ReportPreview'
+import { contentDNAConfig } from '@/lib/reportPreviewConfigs'
+import { generateContentDNAPreview, type PreviewJson } from '@/lib/previewUtils'
 
 export function ContentDNAMapper() {
   const { token, credits, setCredits, apiKeyStatus, refreshApiKeyStatus } = useAuth()
@@ -61,6 +64,12 @@ export function ContentDNAMapper() {
     shorts_included: boolean
     comments_fetched: number
   } | null>(null)
+  
+  // Report preview state
+  const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
+  const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
+  const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary']))
   
   // Step 6: Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -213,6 +222,11 @@ export function ContentDNAMapper() {
       setExtractedComments(comments)
       setExtractionStats(stats)
       
+      // Generate preview
+      const preview = generateContentDNAPreview(videos)
+      setPreviewJson(preview)
+      setReportStatus('extracted')
+      
       // Force a re-render check
       console.log('✅ [Content DNA Mapper] State updated. Can generate report:', {
         hasStats: !!stats,
@@ -240,7 +254,12 @@ export function ContentDNAMapper() {
     }
   }
 
-  const handleGenerateReport = async () => {
+  const handleGenerateReport = () => {
+    if (!token || !extractionStats) return
+    setShowConfirmModal(true)
+  }
+
+  const confirmGenerateReport = async () => {
     console.log('🧬 [Content DNA Mapper] Generate Report clicked')
     console.log('🧬 [Content DNA Mapper] State:', {
       hasToken: !!token,
@@ -253,24 +272,28 @@ export function ContentDNAMapper() {
     if (!token) {
       console.error('❌ [Content DNA Mapper] No token')
       setError('Please log in first')
+      setShowConfirmModal(false)
       return
     }
 
     if (!extractionStats) {
       console.error('❌ [Content DNA Mapper] No extraction stats')
       setError('Please extract data first.')
+      setShowConfirmModal(false)
       return
     }
 
     if (!hasEnoughCredits(credits, getReportType())) {
       console.error('❌ [Content DNA Mapper] Insufficient credits')
       setError(`Insufficient credits. Need ${getCreditsNeeded()} credits (you have ${credits}).`)
+      setShowConfirmModal(false)
       return
     }
 
     console.log('✅ [Content DNA Mapper] Validation passed, generating report...')
     setError(null)
     setIsGenerating(true)
+    setShowConfirmModal(false)
 
     // Use saved key if available, otherwise use user-entered key
     const apiKeyToUse = hasSavedKey ? fullApiKeyForUse : youtubeApiKey.trim()
@@ -299,6 +322,7 @@ export function ContentDNAMapper() {
       setReportResponse(response)
       setReportHtml(response.report)
       setCredits(response.credits_remaining)
+      setReportStatus('full')
     } catch (err) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -979,8 +1003,56 @@ export function ContentDNAMapper() {
         </div>
       )}
 
-      {/* Step 5: Output Options (or Step 4 if API key is saved, only after extraction) */}
-      {extractionStats && (
+      {/* Report Preview */}
+      {extractionStats && previewJson && (
+        <ReportPreview
+          extractedCount={extractionStats.videos_fetched}
+          previewJson={previewJson}
+          reportStatus={reportStatus}
+          reportHtml={reportHtml}
+          onDownloadCSV={() => {
+            handleDownloadVideosCSV()
+            if (includeComments && extractedComments.length > 0) {
+              handleDownloadCommentsCSV()
+            }
+          }}
+          onGenerateReport={handleGenerateReport}
+          onDownloadPDF={() => {
+            if (reportHtml) {
+              const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
+              const link = document.createElement('a')
+              const url = URL.createObjectURL(blob)
+              link.setAttribute('href', url)
+              link.setAttribute('download', `content_dna_report_${channelInfo?.channel_name?.replace(/[^a-z0-9]/gi, '_') || 'channel'}.html`)
+              link.style.visibility = 'hidden'
+              document.body.appendChild(link)
+              link.click()
+              document.body.removeChild(link)
+            }
+          }}
+          credits={credits}
+          estimatedCredits={getCreditsNeeded()}
+          isGenerating={isGenerating}
+          canGenerate={canGenerateReport}
+          toolConfig={contentDNAConfig}
+          showConfirmModal={showConfirmModal}
+          onConfirmGenerate={confirmGenerateReport}
+          onCancelGenerate={() => setShowConfirmModal(false)}
+          expandedSections={expandedSections}
+          onToggleSection={(sectionId) => {
+            const newExpanded = new Set(expandedSections)
+            if (newExpanded.has(sectionId)) {
+              newExpanded.delete(sectionId)
+            } else {
+              newExpanded.add(sectionId)
+            }
+            setExpandedSections(newExpanded)
+          }}
+        />
+      )}
+
+      {/* Step 5: Output Options (or Step 4 if API key is saved, only after extraction) - OLD, REPLACED BY ReportPreview */}
+      {false && extractionStats && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">

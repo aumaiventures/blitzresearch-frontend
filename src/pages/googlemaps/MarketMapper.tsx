@@ -18,6 +18,9 @@ import {
   type GoogleMapsMarketDataResponse,
   type GoogleMapsMarketReportResponse
 } from '@/lib/api'
+import { ReportPreview } from '@/components/ReportPreview'
+import { marketMapperConfig } from '@/lib/reportPreviewConfigs'
+import { generateMarketMapperPreview, type PreviewJson } from '@/lib/previewUtils'
 
 import { GoogleMapsAnalytics } from '@/components/GoogleMapsAnalytics'
 
@@ -117,6 +120,12 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
   
   // Extracted data
   const [extractedData, setExtractedData] = useState<GoogleMapsMarketDataResponse | null>(null)
+  
+  // Report preview state
+  const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
+  const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
+  const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary']))
   
   // Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -307,6 +316,12 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
       
       setExtractedData(response)
       setReportHtml(null)
+      
+      // Generate preview
+      const places = response.places || response.data?.places || response.results || []
+      const preview = generateMarketMapperPreview(places)
+      setPreviewJson(preview)
+      setReportStatus('extracted')
     } catch (err) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -326,14 +341,21 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
     }
   }
 
-  const handleGenerateReport = async () => {
+  const handleGenerateReport = () => {
+    if (!token || !extractedData) return
+    setShowConfirmModal(true)
+  }
+
+  const confirmGenerateReport = async () => {
     if (!token) {
       setError('Please log in first')
+      setShowConfirmModal(false)
       return
     }
 
     if (!extractedData) {
       setError('Please extract data first')
+      setShowConfirmModal(false)
       return
     }
 
@@ -346,11 +368,13 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
     
     if (!hasEnoughCredits(credits, 'DEEP', isLargeDataset)) {
       setError(`Insufficient credits. Need ${estimatedCredits} credits.`)
+      setShowConfirmModal(false)
       return
     }
 
     setError(null)
     setIsGenerating(true)
+    setShowConfirmModal(false)
 
     try {
       // The report endpoint needs the extracted places data, not just input parameters
@@ -404,6 +428,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
       
       setReportHtml(htmlReport)
       setCredits(response.credits_remaining)
+      setReportStatus('full')
       
       console.log('💾 [Market Mapper] Report generated, analytics updated:', {
         hasGridCells: !!(response.analytics?.grid?.cells?.length),
@@ -873,8 +898,55 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
         </div>
       </div>
 
-      {/* Step 5: Output Options (or Step 4 if API key is saved, only shown after extraction) */}
-      {extractedData && (
+      {/* Report Preview */}
+      {extractedData && previewJson && (
+        <ReportPreview
+          extractedCount={extractedData.places?.length || extractedData.stats?.results_total || extractedData.total_places || 0}
+          previewJson={previewJson}
+          reportStatus={reportStatus}
+          reportHtml={reportHtml}
+          onDownloadCSV={handleDownloadCSV}
+          onGenerateReport={handleGenerateReport}
+          onDownloadPDF={() => {
+            if (reportHtml) {
+              const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
+              const link = document.createElement('a')
+              const url = URL.createObjectURL(blob)
+              link.setAttribute('href', url)
+              link.setAttribute('download', `market_mapper_report_${query.replace(/[^a-z0-9]/gi, '_')}.html`)
+              link.style.visibility = 'hidden'
+              document.body.appendChild(link)
+              link.click()
+              document.body.removeChild(link)
+            }
+          }}
+          credits={credits}
+          estimatedCredits={(() => {
+            const placesCount = extractedData.places?.length || extractedData.stats?.results_total || extractedData.total_places || 0
+            const creditEstimate = placesCount > 0 ? estimateCredits(placesCount, 'places', 'DEEP') : null
+            return creditEstimate ? getExactCreditEstimate('DEEP', creditEstimate.bucket) : CREDIT_TIERS.DEEP.credits
+          })()}
+          isGenerating={isGenerating}
+          canGenerate={canGenerateReport && !isZeroCredits(credits)}
+          toolConfig={marketMapperConfig}
+          showConfirmModal={showConfirmModal}
+          onConfirmGenerate={confirmGenerateReport}
+          onCancelGenerate={() => setShowConfirmModal(false)}
+          expandedSections={expandedSections}
+          onToggleSection={(sectionId) => {
+            const newExpanded = new Set(expandedSections)
+            if (newExpanded.has(sectionId)) {
+              newExpanded.delete(sectionId)
+            } else {
+              newExpanded.add(sectionId)
+            }
+            setExpandedSections(newExpanded)
+          }}
+        />
+      )}
+
+      {/* Step 5: Output Options (or Step 4 if API key is saved, only shown after extraction) - OLD, REPLACED BY ReportPreview */}
+      {false && extractedData && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">

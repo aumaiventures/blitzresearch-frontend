@@ -18,6 +18,9 @@ import {
   type YouTubeVideo,
   type YouTubePainPointMinerResponse
 } from '@/lib/api'
+import { ReportPreview } from '@/components/ReportPreview'
+import { painPointMinerConfig } from '@/lib/reportPreviewConfigs'
+import { generatePainPointPreview, type PreviewJson } from '@/lib/previewUtils'
 
 export function PainPointMiner() {
   const { token, credits, setCredits, apiKeyStatus, refreshApiKeyStatus } = useAuth()
@@ -70,6 +73,12 @@ export function PainPointMiner() {
     timeframe: number
     region: string
   } | null>(null)
+  
+  // Report preview state
+  const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
+  const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
+  const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary', 'sentiment-breakdown']))
   
   // Step 6: Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -209,6 +218,11 @@ export function PainPointMiner() {
           timeframe: timeframeNum || 0,
           region: region,
         })
+        
+        // Generate preview
+        const preview = generatePainPointPreview(commentsWithUrls.map(c => ({ text: c.Comment_Text })))
+        setPreviewJson(preview)
+        setReportStatus('extracted')
       } else {
         // Video mode: single video with comments
         setExtractedVideos([{
@@ -239,6 +253,11 @@ export function PainPointMiner() {
           timeframe: 0,
           region: region,
         })
+        
+        // Generate preview
+        const preview = generatePainPointPreview(commentsWithUrls.map(c => ({ text: c.Comment_Text })))
+        setPreviewJson(preview)
+        setReportStatus('extracted')
       }
     } catch (err) {
       if (err instanceof Error) {
@@ -259,32 +278,48 @@ export function PainPointMiner() {
     }
   }
 
-  const handleGenerateReport = async () => {
+  const handleGenerateReport = () => {
     if (!token) return
+    if (selectedMode === 'topic' && !extractedVideos.length) return
+    setShowConfirmModal(true)
+  }
+
+  const confirmGenerateReport = async () => {
+    if (!token) {
+      setShowConfirmModal(false)
+      return
+    }
     
     // For topic mode, require extracted videos. For video mode, we can proceed without extraction
-    if (selectedMode === 'topic' && !extractedVideos.length) return
+    if (selectedMode === 'topic' && !extractedVideos.length) {
+      setShowConfirmModal(false)
+      return
+    }
 
     if (!hasEnoughCredits(credits, 'DEEP')) {
       setError(`Insufficient credits. Need ${CREDIT_TIERS.DEEP.credits} credits (you have ${credits}).`)
+      setShowConfirmModal(false)
       return
     }
 
     // Validation based on mode
     if (selectedMode === 'topic' && !topic.trim()) {
       setError('Please enter a topic/product name')
+      setShowConfirmModal(false)
       return
     }
     
     if (selectedMode === 'video') {
       if (!videoUrl.trim()) {
         setError('Please enter a YouTube video URL')
+        setShowConfirmModal(false)
         return
       }
       // Validate video URL format
       const videoUrlPattern = /(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/
       if (!videoUrlPattern.test(videoUrl.trim())) {
         setError('Please enter a valid YouTube video URL (e.g., https://www.youtube.com/watch?v=... or https://youtu.be/...)')
+        setShowConfirmModal(false)
         return
       }
     }
@@ -292,11 +327,13 @@ export function PainPointMiner() {
     const commentVolumeNum = parseInt(commentVolume, 10)
     if (isNaN(commentVolumeNum) || commentVolumeNum < 100 || commentVolumeNum > 2000) {
       setError('Comment volume must be between 100 and 2000')
+      setShowConfirmModal(false)
       return
     }
 
     setError(null)
     setIsGenerating(true)
+    setShowConfirmModal(false)
 
     try {
       // Use saved key if available, otherwise use user-entered key
@@ -356,6 +393,7 @@ export function PainPointMiner() {
       setReportResponse(response)
       setReportHtml(response.report)
       setCredits(response.credits_remaining)
+      setReportStatus('full')
     } catch (err) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -1066,8 +1104,58 @@ export function PainPointMiner() {
         </div>
       )}
 
-      {/* Step 6: Output Options (or Step 5 if API key is saved, only after extraction) */}
-      {extractionStats && (
+      {/* Report Preview */}
+      {extractionStats && previewJson && (
+        <ReportPreview
+          extractedCount={extractionStats.comments_collected}
+          previewJson={previewJson}
+          reportStatus={reportStatus}
+          reportHtml={reportHtml}
+          onDownloadCSV={() => {
+            handleDownloadVideoListCSV()
+            handleDownloadCommentsCSV()
+          }}
+          onGenerateReport={handleGenerateReport}
+          onDownloadPDF={() => {
+            if (reportHtml) {
+              const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
+              const link = document.createElement('a')
+              const url = URL.createObjectURL(blob)
+              link.setAttribute('href', url)
+              link.setAttribute('download', `pain_point_report_${selectedMode === 'topic' ? topic.replace(/[^a-z0-9]/gi, '_') : 'video'}.html`)
+              link.style.visibility = 'hidden'
+              document.body.appendChild(link)
+              link.click()
+              document.body.removeChild(link)
+            }
+          }}
+          credits={credits}
+          estimatedCredits={(() => {
+            const commentVolumeNum = parseInt(commentVolume, 10) || 0
+            const creditEstimate = commentVolumeNum > 0 ? estimateCredits(commentVolumeNum, 'comments', 'DEEP') : null
+            return creditEstimate ? getExactCreditEstimate('DEEP', creditEstimate.bucket) : CREDIT_TIERS.DEEP.credits
+          })()}
+          isGenerating={isGenerating}
+          canGenerate={extractedComments.length > 0 && !isZeroCredits(credits) && hasEnoughCredits(credits, 'DEEP')}
+          toolConfig={painPointMinerConfig}
+          showConfirmModal={showConfirmModal}
+          onConfirmGenerate={confirmGenerateReport}
+          onCancelGenerate={() => setShowConfirmModal(false)}
+          expandedSections={expandedSections}
+          onToggleSection={(sectionId) => {
+            const newExpanded = new Set(expandedSections)
+            if (newExpanded.has(sectionId)) {
+              newExpanded.delete(sectionId)
+            } else {
+              newExpanded.add(sectionId)
+            }
+            setExpandedSections(newExpanded)
+          }}
+        />
+      )}
+
+      {/* Step 6: Output Options (or Step 5 if API key is saved, only after extraction) - OLD, REPLACED BY ReportPreview */}
+      {false && extractionStats && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
