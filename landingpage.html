@@ -8,59 +8,57 @@
     <style>
         body { background-color: #0b0e14; color: #e2e8f0; font-family: sans-serif; margin: 0; padding: 0; }
         .card-bg { background-color: #161b22; border: 1px solid #30363d; height: 100%; }
-        .feature-card { background-color: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 16px; transition: all 0.2s; }
-        .feature-card:hover { border-color: #3b82f6; background-color: #1c2128; }
-        .platform-box { min-height: 380px; display: flex; flex-direction: column; justify-content: space-between; }
         .gradient-text { background: linear-gradient(to right, #60a5fa, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
         .price-card { transition: transform 0.2s ease; border: 1px solid #30363d; background-color: #161b22; }
         .price-card:hover { transform: translateY(-5px); border-color: #3b82f6; }
         
-        /* Large Category Tag */
-        .big-tag { 
-            font-size: 13px; 
-            font-weight: 800; 
-            padding: 10px 20px; 
-            border-radius: 6px; 
-            text-transform: uppercase; 
-            letter-spacing: 0.05em;
-            display: inline-block;
-            margin-bottom: 1.5rem;
-        }
-
-        /* Swipeable Carousel with Sneak Peek */
-        .swipe-container {
-            display: flex;
-            overflow-x: auto;
-            scroll-snap-type: x mandatory;
-            scrollbar-width: none;
-            -ms-overflow-style: none;
-            gap: 1.5rem;
-            padding: 1rem 10% 2rem 5%; 
+        .big-tag { font-size: 13px; font-weight: 800; padding: 10px 20px; border-radius: 6px; text-transform: uppercase; display: inline-block; margin-bottom: 1.5rem; }
+        
+        /* Swipeable Carousel */
+        .swipe-container { 
+            display: flex; 
+            overflow-x: auto; 
+            scroll-snap-type: x mandatory; 
+            scrollbar-width: none; 
+            gap: 1.5rem; 
+            padding: 1rem 0 2rem 0;
+            scroll-behavior: smooth;
         }
         .swipe-container::-webkit-scrollbar { display: none; }
         
-        .swipe-card {
-            min-width: 85vw; 
-            max-width: 800px;
-            scroll-snap-align: center;
+        .swipe-card { 
+            min-width: 100%; 
+            scroll-snap-align: start; 
             box-sizing: border-box;
+            padding-right: 1.5rem;
+        }
+        
+        @media (min-width: 1024px) { 
+            .swipe-card { min-width: 800px; } 
+        }
+        
+        .inner-card { background-color: #1c2128; border: 1px solid #3b82f6; box-shadow: 0 0 30px rgba(59, 130, 246, 0.1); border-radius: 24px; padding: 2.5rem; height: 100%; }
+        .next-action { border-top: 1px solid #30363d; margin-top: 1.5rem; padding-top: 1.5rem; font-weight: 600; font-size: 15px; }
+        
+        .intent-tile { display: flex; flex-direction: column; justify-content: space-between; padding: 24px; border: 1px solid #30363d; border-radius: 16px; background-color: #161b22; height: 100%; }
+        
+        /* Small Data Source Tags */
+        .source-tag {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 8px;
+            background-color: #1e293b;
+            color: #94a3b8;
+            border-radius: 4px;
+            text-transform: uppercase;
+            margin-right: 6px;
+            margin-top: 12px;
+            display: inline-block;
         }
 
-        @media (min-width: 1024px) {
-            .swipe-card { min-width: 700px; }
-            .swipe-container { padding-left: calc(50% - 350px); padding-right: calc(50% - 350px); }
-        }
-
-        .inner-card {
-            background-color: #1c2128;
-            border: 1px solid #3b82f6;
-            box-shadow: 0 0 30px rgba(59, 130, 246, 0.1);
-            border-radius: 24px;
-            padding: 2.5rem;
-            height: 100%;
-        }
-
-        .next-action { border-top: 1px solid #30363d; margin-top: 1.5rem; padding-top: 1.5rem; font-weight: 600; color: #e2e8f0; font-size: 15px; }
+        /* Dot Navigation */
+        .dot { height: 10px; width: 10px; background-color: #374151; border-radius: 50%; display: inline-block; transition: all 0.3s ease; cursor: pointer; }
+        .dot.active { background-color: #3b82f6; width: 24px; border-radius: 5px; }
     </style>
 </head>
 <body class="antialiased leading-tight">
@@ -70,102 +68,78 @@
         <button class="bg-blue-600 px-6 py-2 rounded-full font-bold hover:bg-blue-500 transition-all text-base">View Pricing</button>
     </nav>
 
-    <header class="max-w-6xl mx-auto px-8 pt-10 pb-6 text-center">
-        <h1 class="text-5xl md:text-6xl font-extrabold mb-4 tracking-tight leading-none">Public data, turned into insight — <span class="gradient-text">in minutes</span></h1>
-        <p class="text-lg md:text-xl text-gray-400 max-w-3xl mx-auto mb-6">
-          Used by teams to make product, growth, and expansion decisions from public data.
-          <br><strong>No APIs. No pipelines. No manual work.</strong></p>
-        <button class="bg-blue-600 px-12 py-4 rounded-xl font-bold hover:bg-blue-500 transition-all text-lg mb-4">Get Started</button>
-        <p class="text-sm text-gray-500 font-semibold uppercase tracking-wide">Built from real public signals — not surveys.</p>
+    <header class="max-w-6xl mx-auto px-8 pt-16 pb-2 text-center"> 
+        <h1 class="text-5xl md:text-6xl font-extrabold mb-4 tracking-tight leading-none text-white">Turn public data into answers you can act on - <span class="gradient-text">in minutes</span></h1>
+        <p class="text-lg md:text-xl text-gray-400 max-w-3xl mx-auto mb-8">
+            Analyze legally available public data via official APIs - without dealing with coding, scraping or limits.
+        </p>
+        <button class="bg-blue-600 px-12 py-4 rounded-xl font-bold hover:bg-blue-500 transition-all text-lg shadow-xl shadow-blue-500/20 mb-6 text-white">Get Started</button>
     </header>
 
-    <section class="max-w-6xl mx-auto px-8 py-6">
-        <h2 class="text-2xl font-bold text-center mb-8">What usually takes a team — now takes minutes</h2>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div class="feature-card text-center md:text-left">
-                <div class="w-10 h-10 bg-blue-500/10 flex items-center justify-center rounded mb-3 text-blue-400 text-lg mx-auto md:mx-0">⚡</div>
-                <h4 class="font-bold text-base mb-1">End-to-end market intelligence</h4>
-                <p class="text-xs text-gray-500">From public data to decision-ready insight — in one flow</p>
-            </div>
-            <div class="feature-card text-center md:text-left">
-                <div class="w-10 h-10 bg-blue-500/10 flex items-center justify-center rounded mb-3 text-blue-400 text-lg mx-auto md:mx-0">🕒</div>
-                <h4 class="font-bold text-base mb-1">Minutes, not hours</h4>
-                <p class="text-xs text-gray-500">Skip scrapers, APIs, and manual analysis</p>
-            </div>
-            <div class="feature-card text-center md:text-left">
-                <div class="w-10 h-10 bg-blue-500/10 flex items-center justify-center rounded mb-3 text-blue-400 text-lg mx-auto md:mx-0">🔍</div>
-                <h4 class="font-bold text-base mb-1">10+ ways to interrogate data</h4>
-                <p class="text-xs text-gray-500">Trends, pain points, competition, benchmarks, white space</p>
-            </div>
-            <div class="feature-card text-center md:text-left">
-                <div class="w-10 h-10 bg-blue-500/10 flex items-center justify-center rounded mb-3 text-blue-400 text-lg mx-auto md:mx-0">📊</div>
-                <h4 class="font-bold text-base mb-1">Raw data or AI reports</h4>
-                <p class="text-xs text-gray-500">Explore freely. Use credits only for AI synthesis</p>
-            </div>
-        </div>
-    </section>
-
-    <section class="max-w-6xl mx-auto px-8 py-6">
-        <h2 class="text-2xl font-bold text-center mb-1">Different signals. Different decisions.</h2>
-        <p class="text-sm font-bold text-center text-gray-500 uppercase tracking-widest mb-8">Choose a source to start</p>
-        <div class="grid md:grid-cols-3 gap-6">
-            <div class="card-bg p-8 rounded-2xl platform-box">
-                <div>
-                    <div class="w-12 h-12 bg-blue-500/10 flex items-center justify-center rounded mb-4 text-blue-400 text-2xl font-bold">📱</div>
-                    <h3 class="text-2xl font-bold mb-1">Play Store Intelligence</h3>
-                    <p class="text-xs text-blue-400 font-bold mb-4 uppercase tracking-wider">For product quality, bugs, and roadmap signals</p>
-                    <ul class="text-base text-gray-400 space-y-3">
-                        <li>• Identify top bugs & crashes</li>
-                        <li>• Track feature requests & unmet needs</li>
-                        <li>• Benchmark competitors</li>
-                        <li>• Measure impact of updates</li>
-                    </ul>
-                </div>
-                <button class="w-full py-3 bg-gray-800 rounded-lg text-sm font-bold uppercase mt-8 hover:bg-gray-700 transition-colors">Audit an App</button>
-            </div>
-            <div class="card-bg p-8 rounded-2xl platform-box border-blue-500/30">
-                <div>
-                    <div class="w-12 h-12 bg-red-500/10 flex items-center justify-center rounded mb-4 text-red-500 text-2xl font-bold">▶️</div>
-                    <h3 class="text-2xl font-bold mb-1">YouTube Intelligence</h3>
-                    <p class="text-xs text-red-400 font-bold mb-4 uppercase tracking-wider">For trends, narratives, and audience intent</p>
-                    <ul class="text-base text-gray-400 space-y-3">
-                        <li>• Spot viral themes & formats early</li>
-                        <li>• Extract user complaints from comments</li>
-                        <li>• Decode creator DNA & strategy</li>
-                        <li>• Track emerging narratives</li>
-                    </ul>
-                </div>
-                <button class="w-full py-3 bg-blue-600 rounded-lg text-sm font-bold uppercase mt-8 hover:bg-blue-500 transition-colors">Analyze Trends</button>
-            </div>
-            <div class="card-bg p-8 rounded-2xl platform-box">
-                <div>
-                    <div class="w-12 h-12 bg-green-500/10 flex items-center justify-center rounded mb-4 text-green-400 text-2xl font-bold">📍</div>
-                    <h3 class="text-2xl font-bold mb-1">Google Maps Intelligence</h3>
-                    <p class="text-xs text-green-400 font-bold mb-4 uppercase tracking-wider">For location strategy and white-space discovery</p>
-                    <ul class="text-base text-gray-400 space-y-3">
-                        <li>• Map competitor density by area</li>
-                        <li>• Identify underserved neighborhoods</li>
-                        <li>• Compare locations visually</li>
-                        <li>• Discover opportunity zones</li>
-                    </ul>
-                </div>
-                <button class="w-full py-3 bg-gray-800 rounded-lg text-sm font-bold uppercase mt-8 hover:bg-gray-700 transition-colors">Map a Market</button>
-            </div>
-        </div>
-    </section>
-
-    <section class="max-w-full overflow-hidden py-16 border-t border-gray-800 bg-gray-900/10">
-        <h2 class="text-3xl font-bold text-center mb-2 px-8">Real decisions teams use BlitzResearch for</h2>
-        <p class="text-center text-gray-500 text-base mb-10 px-8">Each example below compresses thousands of public signals into an action-ready output.</p>
+    <section class="max-w-6xl mx-auto px-8 pt-4 pb-8"> 
+        <h2 class="text-3xl font-bold mb-2 text-white">Get clear answers to questions like these</h2>
+        <p class="text-gray-400 mb-8 text-lg">We’ll analyze public data and give you a clear answer.</p>
         
-        <div class="swipe-container">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="intent-tile">
+                <span class="text-lg font-medium">Why users are unhappy with your product - and what’s driving it</span>
+                <div>
+                    <span class="source-tag">Play Store reviews</span>
+                    <span class="source-tag">Youtube comments</span>
+                </div>
+            </div>
+            <div class="intent-tile">
+                <span class="text-lg font-medium">Which features users keep asking for - across thousands of reviews</span>
+                <div>
+                    <span class="source-tag">Play Store Reviews</span>
+                    <span class="source-tag">Youtube comments</span>
+                </div>
+            </div>
+            <div class="intent-tile">
+                <span class="text-lg font-medium">What’s about to trend - before it shows up in dashboards</span>
+                <div>
+                    <span class="source-tag">YouTube videos</span>
+                    <span class="source-tag">YouTube comments</span>
+                </div>
+            </div>
+            <div class="intent-tile">
+                <span class="text-lg font-medium">How competitors are positioned - based on real user narratives</span>
+                <div>
+                    <span class="source-tag">Compare Reviews</span>
+                    <span class="source-tag">User narratives</span>
+                </div>
+            </div>
+            <div class="intent-tile">
+                <span class="text-lg font-medium">Where demand is high but competition is low - mapped visually</span>
+                <div>
+                    <span class="source-tag">Google Maps</span>
+                    <span class="source-tag">Place metadata</span>
+                </div>
+            </div>
+            <div class="intent-tile">
+                <span class="text-lg font-medium">What users are doing instead of what you expected them to do - based on real usage narratives</span>
+                <div>
+                    <span class="source-tag">Playstore Reviews</span>
+                    <span class="source-tag">Youtube Comments</span>
+                    <span class="source-tag">Youtube Videos</span>
+                </div>
+            </div>
+        </div>
+        <p class="text-sm text-gray-500 mt-6 font-medium uppercase tracking-widest text-center md:text-left">Powered by Official Public APIs from Google & YouTube</p>
+    </section>
+
+    <section class="max-w-6xl mx-auto px-8 py-16 border-t border-gray-800">
+        <h2 class="text-3xl font-bold mb-2 text-white">Real decisions teams use BlitzResearch for</h2>
+        <p class="text-gray-400 text-base mb-10">Each example below compresses thousands of public signals into an action-ready output.</p>
+        
+        <div class="swipe-container" id="carousel">
             <div class="swipe-card">
                 <div class="inner-card">
                     <span class="big-tag bg-blue-900/50 text-blue-400">PLAY STORE · PRODUCT QUALITY</span>
-                    <h4 class="text-3xl font-bold text-white mb-6 leading-tight">Ratings drop after a release. What broke?</h4>
+                    <h4 class="text-3xl font-bold text-white mb-6 leading-tight">Your ratings dropped after a release. What broke?</h4>
                     <div class="space-y-4 text-base">
-                        <p><strong class="text-blue-400">Data analyzed:</strong> 5,200 recent Play Store reviews across the last 30 days</p>
-                        <p><strong class="text-white font-bold">Situation:</strong> A major release ships. Ratings suddenly dip. Leadership wants answers by tomorrow.</p>
+                        <p><strong class="text-blue-400 font-bold uppercase tracking-tighter text-xs">Data analyzed:</strong> 5,200 recent Play Store reviews across the last 30 days</p>
+                        <p class="text-gray-300 italic">A major release ships. Ratings suddenly dip. Leadership wants answers by tomorrow.</p>
                         <div>
                             <strong class="text-white font-bold">BlitzResearch surfaced:</strong>
                             <ul class="mt-2 space-y-2 text-gray-400 list-disc ml-5">
@@ -174,21 +148,18 @@
                                 <li>Repeated feature demand mentioned in 1 out of 9 reviews</li>
                             </ul>
                         </div>
-                        <p><strong class="text-white font-bold">Output:</strong> QA priority list + top 10 verbatim user quotes</p>
-                        <div class="next-action italic">
-                            <strong class="text-white">What teams do next:</strong> Prioritize hotfixes and ship release notes within 10 minutes.
-                        </div>
+                        <p class="text-white font-bold">QA priority list + top 10 verbatim user quotes</p>
+                        <div class="next-action italic text-gray-200">Prioritize hotfixes and ship release notes within 10 minutes.</div>
                     </div>
                 </div>
             </div>
-
             <div class="swipe-card">
                 <div class="inner-card">
                     <span class="big-tag bg-red-900/50 text-red-400">YOUTUBE · TRENDS & NARRATIVES</span>
-                    <h4 class="text-3xl font-bold text-white mb-6 leading-tight">What’s about to trend in this category — and why?</h4>
+                    <h4 class="text-3xl font-bold text-white mb-6 leading-tight">What’s about to trend in your category - and why?</h4>
                     <div class="space-y-4 text-base">
-                        <p><strong class="text-red-400">Data analyzed:</strong> 8,400+ viewer comments across 60 recent videos</p>
-                        <p><strong class="text-white font-bold">Situation:</strong> A category is shifting. Marketing needs proven hooks and objections for the next campaign.</p>
+                        <p><strong class="text-red-400 font-bold uppercase tracking-tighter text-xs">Data analyzed:</strong> 8,400+ viewer comments across 60 recent videos</p>
+                        <p class="text-gray-300 italic">A category is shifting. Marketing needs proven hooks and objections for the next campaign.</p>
                         <div>
                             <strong class="text-white font-bold">BlitzResearch surfaced:</strong>
                             <ul class="mt-2 space-y-2 text-gray-400 list-disc ml-5">
@@ -197,21 +168,18 @@
                                 <li>Winning hooks driving retention in the first 10 seconds</li>
                             </ul>
                         </div>
-                        <p><strong class="text-white font-bold">Output:</strong> 5-slide executive summary + key narrative charts</p>
-                        <div class="next-action italic">
-                            <strong class="text-white">What teams do next:</strong> Brief content and performance teams with proven angles.
-                        </div>
+                        <p class="text-white font-bold">5-slide executive summary + key narrative charts</p>
+                        <div class="next-action italic text-gray-200">Brief content and performance teams with proven angles.</div>
                     </div>
                 </div>
             </div>
-
             <div class="swipe-card">
                 <div class="inner-card">
                     <span class="big-tag bg-green-900/50 text-green-400">MAPS · COMPETITION & WHITE SPACE</span>
-                    <h4 class="text-3xl font-bold text-white mb-6 leading-tight">Where is demand high but competition low?</h4>
+                    <h4 class="text-3xl font-bold text-white mb-6 leading-tight">Where is demand high but competition low for you?</h4>
                     <div class="space-y-4 text-base">
-                        <p><strong class="text-green-400">Data analyzed:</strong> 1,200+ locations mapped across multiple neighborhoods</p>
-                        <p><strong class="text-white font-bold">Situation:</strong> Growth needs to shortlist new locations before expensive field visits.</p>
+                        <p><strong class="text-green-400 font-bold uppercase tracking-tighter text-xs">Data analyzed:</strong> 1,200+ locations mapped across multiple neighborhoods</p>
+                        <p class="text-gray-300 italic">Growth needs to shortlist new locations before expensive field visits.</p>
                         <div>
                             <strong class="text-white font-bold">BlitzResearch surfaced:</strong>
                             <ul class="mt-2 space-y-2 text-gray-400 list-disc ml-5">
@@ -220,53 +188,74 @@
                                 <li>Top 3 candidate zones ranked by access</li>
                             </ul>
                         </div>
-                        <p><strong class="text-white font-bold">Output:</strong> Location shortlist + market density map</p>
-                        <div class="next-action italic">
-                            <strong class="text-white">What teams do next:</strong> Validate sites and plan expansion visits.
-                        </div>
+                        <p class="text-white font-bold">Location shortlist + market density map</p>
+                        <div class="next-action italic text-gray-200">Validate sites and plan expansion visits.</div>
                     </div>
                 </div>
             </div>
         </div>
-        <div class="flex justify-center gap-3 mt-4">
-            <div class="w-2.5 h-2.5 rounded-full bg-blue-600"></div>
-            <div class="w-2.5 h-2.5 rounded-full bg-gray-700"></div>
-            <div class="w-2.5 h-2.5 rounded-full bg-gray-700"></div>
+
+        <div class="flex justify-center gap-3 mt-6">
+            <span class="dot active" data-index="0"></span>
+            <span class="dot" data-index="1"></span>
+            <span class="dot" data-index="2"></span>
         </div>
     </section>
 
-    <section id="pricing" class="max-w-6xl mx-auto px-8 py-12 border-t border-gray-800 mb-12 text-center">
-        <h2 class="text-4xl font-extrabold mb-2">Select Your Plan</h2>
-        <p class="text-sm text-gray-500 mb-10">Credits are used only for AI reports. You’ll always see the exact cost before you generate.</p>
-        <div class="grid md:grid-cols-3 gap-8">
-            <div class="p-8 rounded-2xl price-card flex flex-col">
-                <h4 class="text-xl font-bold mb-2">Starter</h4>
-                <div class="text-4xl font-bold mb-4">₹1,499 <span class="text-base font-normal text-gray-500"> /mo</span></div>
+    <section id="pricing" class="max-w-6xl mx-auto px-8 py-16 border-t border-gray-800 mb-16 text-center">
+        <h2 class="text-4xl font-extrabold mb-2 text-white">Select Your Plan</h2>
+        <p class="text-lg text-gray-300 mb-2">You can explore raw data for free. Credits are used only when you generate AI reports.</p>
+        <div class="grid md:grid-cols-3 gap-8 mt-12">
+            <div class="p-8 rounded-2xl price-card flex flex-col text-left">
+                <h4 class="text-xl font-bold mb-2 text-white">Starter</h4>
+                <div class="text-4xl font-bold mb-4">₹1,499<span class="text-base font-normal text-gray-500"> /mo</span></div>
                 <div class="bg-blue-600/20 text-blue-400 text-sm font-bold py-2 rounded text-center mb-1 uppercase tracking-tight">60 Credits Included</div>
-                <div class="text-xs text-gray-500 text-center mb-8">Typically ~3–5 AI reports/month</div>
-                <button class="w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 transition-colors">Select Plan</button>
+                <button class="w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 mt-6 text-white">Select Plan</button>
             </div>
-            <div class="p-8 rounded-2xl border-blue-500 price-card flex flex-col relative shadow-2xl shadow-blue-500/10 md:scale-105">
-                <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-[10px] font-bold px-4 py-1 rounded-full uppercase">Most Popular</div>
-                <h4 class="text-xl font-bold mb-2">Pro</h4>
-                <div class="text-4xl font-bold mb-4">₹4,999 <span class="text-base font-normal text-gray-500"> /mo</span></div>
+            <div class="p-8 rounded-2xl border-blue-500 price-card flex flex-col relative shadow-2xl shadow-blue-500/10 md:scale-105 text-left">
+                <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-[10px] font-bold px-4 py-1 rounded-full uppercase text-white text-center">Most Popular</div>
+                <h4 class="text-xl font-bold mb-2 text-white">Pro</h4>
+                <div class="text-4xl font-bold mb-4">₹4,999<span class="text-base font-normal text-gray-500"> /mo</span></div>
                 <div class="bg-blue-600 text-white text-sm font-bold py-2 rounded text-center mb-1 uppercase tracking-tight">140 Credits Included</div>
-                <div class="text-xs text-gray-500 text-center mb-8">Typically ~6–10 AI reports/month</div>
-                <button class="w-full py-4 bg-blue-600 rounded-xl font-bold hover:bg-blue-700 transition-all">Select Plan</button>
+                <button class="w-full py-4 bg-blue-600 rounded-xl font-bold hover:bg-blue-700 mt-6 text-white">Select Plan</button>
             </div>
-            <div class="p-8 rounded-2xl price-card flex flex-col">
-                <h4 class="text-xl font-bold mb-2">Team</h4>
-                <div class="text-4xl font-bold mb-4">₹14,999 <span class="text-base font-normal text-gray-500"> /mo</span></div>
+            <div class="p-8 rounded-2xl price-card flex flex-col text-left">
+                <h4 class="text-xl font-bold mb-2 text-white">Team</h4>
+                <div class="text-4xl font-bold mb-4">₹14,999<span class="text-base font-normal text-gray-500"> /mo</span></div>
                 <div class="bg-blue-600/20 text-blue-400 text-sm font-bold py-2 rounded text-center mb-1 uppercase tracking-tight">320 Credits Included</div>
-                <div class="text-xs text-gray-500 text-center mb-8">Typically ~14–20 AI reports/month</div>
-                <button class="w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 transition-colors">Select Plan</button>
+                <button class="w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 mt-6 text-white">Select Plan</button>
             </div>
         </div>
     </section>
 
     <footer class="py-12 border-t border-gray-800 text-center text-gray-600 text-[11px] tracking-widest uppercase">
-        © 2026 BlitzResearch · Public data to insight — in minutes.
+        © 2026 BlitzResearch · Turn public data into answers - in minutes.
     </footer>
 
+    <script>
+        const container = document.getElementById('carousel');
+        const dots = document.querySelectorAll('.dot');
+
+        container.addEventListener('scroll', () => {
+            const width = container.clientWidth;
+            const scrollLeft = container.scrollLeft;
+            const activeIndex = Math.round(scrollLeft / width);
+            
+            dots.forEach((dot, idx) => {
+                if(idx === activeIndex) dot.classList.add('active');
+                else dot.classList.remove('active');
+            });
+        });
+
+        dots.forEach(dot => {
+            dot.addEventListener('click', (e) => {
+                const index = e.target.dataset.index;
+                container.scrollTo({
+                    left: container.clientWidth * index,
+                    behavior: 'smooth'
+                });
+            });
+        });
+    </script>
 </body>
 </html>

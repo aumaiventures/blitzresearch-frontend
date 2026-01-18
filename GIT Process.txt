@@ -1,0 +1,40 @@
+1️⃣ Check what changed
+git status
+
+
+This answers:
+
+What files changed?
+
+Are there new files?
+
+Did I accidentally change something I shouldn’t?
+
+2️⃣ Add the changes
+
+Most of the time, this is enough:
+
+git add .
+
+
+If you want to be safer:
+
+git add src
+
+3️⃣ Commit with a short message
+git commit -m "Describe what you changed"
+
+
+Examples:
+
+- Fix Netlify build
+- Update API base URL
+
+
+4️⃣ Push to GitHub
+git push
+
+
+That’s it.
+
+Netlify will automatically redeploy.
