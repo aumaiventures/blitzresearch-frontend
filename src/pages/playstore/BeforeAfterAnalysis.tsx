@@ -6,6 +6,9 @@ import { cn, markdownToHtmlReport } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, ReportType, formatCreditsUsed, estimateCredits, getExactCreditEstimate, DataSizeBucket } from '@/lib/credits'
 import { extractReviews, generateReport, type Review, type RatingDistribution } from '@/lib/api'
+import { ReportPreview } from '@/components/ReportPreview'
+import { beforeAfterConfig } from '@/lib/reportPreviewConfigs'
+import { generateBeforeAfterPreview, type PreviewJson } from '@/lib/previewUtils'
 
 interface NavigationContext {
   decisionText?: string
@@ -74,6 +77,10 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
     credits_used?: number
     report_type?: ReportType
   } | null>(null)
+  
+  // Report preview state
+  const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
+  const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
 
   // Get report type - fixed to DEEP for Before–After Analysis
   const getReportType = (): ReportType => 'DEEP' // 20 credits
@@ -213,6 +220,19 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
         avg_rating_before: avgRatingBefore,
         avg_rating_after: avgRatingAfter,
       })
+      
+      // Generate preview data
+      const beforeForPreview = beforeReviews.map(r => ({
+        rating: r.Rating,
+        review_text: r.Review_Text,
+      }))
+      const afterForPreview = afterReviews.map(r => ({
+        rating: r.Rating,
+        review_text: r.Review_Text,
+      }))
+      const preview = generateBeforeAfterPreview(beforeForPreview, afterForPreview)
+      setPreviewJson(preview)
+      setReportStatus('preview')
     } catch (err) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -334,6 +354,7 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       )
       
       setReportHtml(htmlReport)
+      setReportStatus('full')
       setCredits(response.credits_remaining)
     } catch (err: any) {
       if (err instanceof Error) {
@@ -559,282 +580,25 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
         </div>
       </div>
 
-      {/* Step 3: Data Preview (only after extraction) */}
+      {/* Step 3: Report Preview */}
       {extractedData && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
-              3
-            </div>
-            <h2 className="text-2xl font-semibold text-black">Data Preview</h2>
-          </div>
-
-          <div className="ml-12 space-y-6">
-            {/* Before–After Analysis: Split stats */}
-            <>
-              {/* Success Message */}
-              <div className="bg-green-100 border border-green-300 rounded-lg p-4 flex items-center gap-2">
-                <CheckCircle className="w-5 h-5 text-green-600" />
-                <span className="text-green-800 font-medium">
-                  Extracted {extractedData.before_count || 0} clean reviews for BEFORE and {extractedData.after_count || 0} clean reviews for AFTER for "{extractedData.app_title}"
-                </span>
-              </div>
-
-              {/* Summary Statistics - Before/After Split */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
-                  <div className="text-sm text-gray-600 mb-1">Before Reviews</div>
-                  <div className="text-2xl font-bold text-black">{extractedData.before_count || 0}</div>
-                  <div className="text-xs text-gray-500">clean reviews</div>
-                </div>
-                <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
-                  <div className="text-sm text-gray-600 mb-1">After Reviews</div>
-                  <div className="text-2xl font-bold text-black">{extractedData.after_count || 0}</div>
-                  <div className="text-xs text-gray-500">clean reviews</div>
-                </div>
-                <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
-                  <div className="text-sm text-gray-600 mb-1">Δ Avg Rating</div>
-                  <div className="text-2xl font-bold text-black">
-                    {extractedData.avg_rating_after && extractedData.avg_rating_before
-                      ? (extractedData.avg_rating_after - extractedData.avg_rating_before).toFixed(2)
-                      : '0.00'}
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    {extractedData.avg_rating_after && extractedData.avg_rating_before
-                      ? (extractedData.avg_rating_after > extractedData.avg_rating_before ? '↑ improved' : '↓ declined')
-                      : 'N/A'}
-                  </div>
-                </div>
-                <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
-                  <div className="text-sm text-gray-600 mb-1">Quality Score</div>
-                  <div className="text-2xl font-bold text-black">{extractedData.quality_score}</div>
-                  <div className="text-xs text-gray-500">signal strength</div>
-                </div>
-              </div>
-
-              {/* Preview Table with Tabs */}
-              <div className="bg-white rounded-lg border border-gray-300 overflow-hidden">
-                <div className="p-4 border-b border-gray-300 bg-gray-50">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-black">Preview (first 10 rows)</h3>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => setPreviewTab('before')}
-                        className={cn(
-                          "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-                          previewTab === 'before'
-                            ? "bg-blue-500 text-white"
-                            : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-                        )}
-                      >
-                        Before ({extractedData.before_count || 0})
-                      </button>
-                      <button
-                        onClick={() => setPreviewTab('after')}
-                        className={cn(
-                          "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-                          previewTab === 'after'
-                            ? "bg-blue-500 text-white"
-                            : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-                        )}
-                      >
-                        After ({extractedData.after_count || 0})
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-300">
-                      <tr>
-                        <th className="px-4 py-3 text-left text-sm font-semibold text-black">Review_Date</th>
-                        <th className="px-4 py-3 text-left text-sm font-semibold text-black">Rating</th>
-                        <th className="px-4 py-3 text-left text-sm font-semibold text-black">Thumbs_Up</th>
-                        <th className="px-4 py-3 text-left text-sm font-semibold text-black">Review_Text</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(previewTab === 'before' 
-                        ? (extractedData.before_reviews || []).slice(0, 10)
-                        : (extractedData.after_reviews || []).slice(0, 10)
-                      ).map((row, idx) => (
-                        <tr key={idx} className="border-b border-gray-200">
-                          <td className="px-4 py-3 text-sm text-gray-700">{row.Review_Date}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{row.Rating}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{row.Thumbs_Up}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700 max-w-md truncate">{row.Review_Text}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          </div>
-        </div>
-      )}
-
-      {/* Step 4: Output Options (only after extraction) */}
-      {extractedData && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
-                4
-              </div>
-              <h2 className="text-2xl font-semibold text-black">Output Options</h2>
-            </div>
-          </div>
-
-          <div className="ml-12">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* DIY Analysis Card */}
-              <div className="bg-gray-100 border border-gray-300 rounded-lg p-6">
-                <h3 className="font-semibold text-lg text-black mb-2">DIY Analysis</h3>
-                <p className="text-sm text-gray-700 mb-4">
-                  Download merged CSV with Period column (Before/After) for your own analysis.
-                </p>
-                <Button
-                  onClick={handleDownloadCSV}
-                  className="w-full bg-green-500 hover:bg-green-600 text-white"
-                >
-                  <Download className="w-4 h-4 mr-2" />
-                  Download Combined CSV
-                </Button>
-                <div className="mt-2 text-xs text-gray-600">
-                  FREE - {(extractedData.before_count || 0) + (extractedData.after_count || 0)} reviews (Before + After)
-                </div>
-              </div>
-
-              {/* Before–After Report Card */}
-              <div className="bg-gray-100 border border-gray-300 rounded-lg p-6">
-                <h3 className="font-semibold text-lg text-black mb-2">Before–After Report</h3>
-                <p className="text-sm text-gray-700 mb-4">
-                  Generate Before/After comparison report to measure impact of updates or events.
-                </p>
-                {!reportHtml ? (
-                  <>
-                    <Button
-                      onClick={handleGenerateReport}
-                      disabled={!canGenerateReport || isGenerating || isZeroCredits(credits)}
-                      className="w-full bg-red-500 hover:bg-red-600 text-white disabled:opacity-50"
-                    >
-                      {isGenerating ? (
-                        <>
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Generating...
-                        </>
-                      ) : (
-                        <>
-                          <Rocket className="w-4 h-4 mr-2" />
-                          Generate Before–After Report
-                        </>
-                      )}
-                    </Button>
-                    {/* Exact credits display */}
-                    {extractedData && (
-                      <div className="mt-2 text-xs text-gray-600">
-                        {isDatasetExceeded ? (
-                          <>This report will use {CREDIT_TIERS[getReportType()].credits + 10} credits (random 2,000 review sample)</>
-                        ) : estimatedCredits !== null ? (
-                          <>
-                            This report will use {estimatedCredits} credits
-                            {isLargeDataset && (
-                              <span className="text-amber-600 ml-1">(+10 for large dataset)</span>
-                            )}
-                          </>
-                        ) : null}
-                      </div>
-                    )}
-                    {/* Large dataset warning */}
-                    {isLargeDataset && extractedData && (
-                      <div className="mt-2 text-xs bg-amber-50 border border-amber-200 rounded p-2 text-amber-800">
-                        <div className="font-medium mb-1">⚠️ Large dataset detected ({extractedData.clean_reviews.toLocaleString()} reviews)</div>
-                        <div>This will cost 10 extra credits. Total: {estimatedCredits} credits</div>
-                      </div>
-                    )}
-                    {/* Dataset exceeded warning - but allow generation */}
-                    {isDatasetExceeded && extractedData && (
-                      <div className="mt-2 text-xs bg-amber-50 border border-amber-200 rounded p-2 text-amber-800">
-                        <div className="font-medium mb-1">⚠️ Dataset too large ({extractedData.clean_reviews.toLocaleString()} reviews)</div>
-                        <div className="mb-2">Report will use a random sample of 2,000 reviews. Use CSV download to analyze all {extractedData.clean_reviews.toLocaleString()} reviews.</div>
-                      </div>
-                    )}
-                    {getLowCreditWarning(credits, getReportType()) && extractedData && (
-                      <div className={cn(
-                        "mt-2 text-xs",
-                        credits === 0 || credits < getCreditsNeeded()
-                          ? "text-red-600"
-                          : "text-yellow-600"
-                      )}>
-                        {getLowCreditWarning(credits, getReportType())}
-                      </div>
-                    )}
-                    {isZeroCredits(credits) && (
-                      <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                        Top up credits
-                      </Button>
-                    )}
-                    {isLowCredits(credits) && !isZeroCredits(credits) && hasEnoughCredits(credits, getReportType()) && (
-                      <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                        Top up credits
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <Button
-                    onClick={handleDownloadReport}
-                    className="w-full bg-green-500 hover:bg-green-600 text-white"
-                  >
-                    <Download className="w-4 h-4 mr-2" />
-                    Download Report
-                  </Button>
-                )}
-                {/* Only show credits used AFTER report is generated */}
-                {creditBreakdown && reportHtml && (
-                  <div className="mt-3 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded p-2">
-                    <div className="font-medium text-gray-700 mb-1">Credits Used:</div>
-                    <div>{formatCreditsUsed(
-                      creditBreakdown.base_credits,
-                      creditBreakdown.data_size_bucket,
-                      creditBreakdown.credits_used,
-                      creditBreakdown.report_type
-                    )}</div>
-                    {creditEstimate && creditEstimate.bucket === 'LARGE' && creditBreakdown.data_size_bucket === 'SMALL' && (
-                      <div className="mt-2 text-xs text-amber-600 italic">
-                        Note: Backend processed as SMALL dataset ({creditBreakdown.credits_used} credits) instead of estimated LARGE ({estimatedCredits} credits)
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Report Display (after generation) */}
-      {reportHtml && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
-              5
-            </div>
-            <h2 className="text-2xl font-semibold text-black">AI Report</h2>
-          </div>
-
-          <div className="ml-12">
-            {/* Render full HTML report in an iframe to preserve styling */}
-            <div className="bg-white rounded-lg border border-gray-300 overflow-hidden" style={{ height: '800px' }}>
-              <iframe
-                srcDoc={reportHtml}
-                className="w-full h-full border-0"
-                title="BlitzResearch Report"
-                sandbox="allow-same-origin allow-scripts"
-              />
-            </div>
-          </div>
-        </div>
+        <ReportPreview
+          extractedCount={extractedData.clean_reviews}
+          previewJson={previewJson}
+          reportStatus={reportStatus}
+          reportHtml={reportHtml}
+          onDownloadCSV={handleDownloadCSV}
+          onGenerateReport={handleGenerateReport}
+          onDownloadPDF={reportStatus === 'full' ? handleDownloadReport : undefined}
+          credits={credits}
+          estimatedCredits={estimatedCredits}
+          isGenerating={isGenerating}
+          canGenerate={canGenerateReport && !isZeroCredits(credits)}
+          isLargeDataset={isLargeDataset}
+          isDatasetExceeded={isDatasetExceeded}
+          toolConfig={beforeAfterConfig}
+          previewContext={{ appTitle: extractedData.app_title }}
+        />
       )}
     </div>
   )

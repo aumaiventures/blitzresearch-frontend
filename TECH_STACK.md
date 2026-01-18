@@ -97,7 +97,9 @@ BlitzResearch is a modern React-based web application for analyzing public data 
 ### **API Architecture**
 - RESTful API communication
 - Backend URL: Replit-hosted Flask/Python backend
-- Base URL: `https://07e72562-1f7d-4bdd-8eac-6c15313869dc-00-2q0tjn78fh040.worf.replit.dev`
+- Base URL configured via environment variable: `VITE_API_BASE_URL`
+- Default fallback: `https://blitz-research-hosting.replit.app`
+- All API calls use `${BASE_URL}` constant from `src/lib/api.ts`
 
 ### **API Endpoints Used**
 1. **Authentication & User Management**
