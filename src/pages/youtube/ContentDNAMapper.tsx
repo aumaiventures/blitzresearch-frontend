@@ -696,13 +696,6 @@ export function ContentDNAMapper() {
                         <li>Click <strong>Enable</strong></li>
                       </ul>
                     </li>
-                    <li>(Recommended) Restrict your API key:
-                      <ul className="list-disc list-inside ml-6 mt-1 space-y-1">
-                        <li><strong>Application restriction:</strong> HTTP referrers (your domain)</li>
-                        <li><strong>API restriction:</strong> YouTube Data API v3 only</li>
-                        <li className="text-xs text-gray-500">If you're testing locally, allow <code className="bg-gray-100 px-1 rounded">http://localhost:*</code> temporarily.</li>
-                      </ul>
-                    </li>
                   </ol>
                 </div>
               )}

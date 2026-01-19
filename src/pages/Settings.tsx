@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Settings as SettingsIcon, Key, Eye, EyeOff, CheckCircle, X, Loader2 } from 'lucide-react'
+import { Settings as SettingsIcon, Key, Eye, EyeOff, CheckCircle, X, Loader2, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
@@ -14,6 +14,7 @@ export function Settings() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [showInstructions, setShowInstructions] = useState(false)
 
   // Check if key is saved (same key for both Maps and YouTube)
   const hasSavedKey = hasGoogleApiKey(apiKeyStatus)
@@ -170,6 +171,79 @@ export function Settings() {
             <p className="text-sm text-gray-600">
               Used for Google Maps and YouTube Intelligence. The same Google API key works for both services. Stored securely for your account.
             </p>
+
+            {/* Instructions Section */}
+            <div className="border border-gray-200 rounded-lg overflow-hidden">
+              <button
+                onClick={() => setShowInstructions(!showInstructions)}
+                className="w-full flex items-center justify-between p-4 bg-gray-50 hover:bg-gray-100 transition-colors text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <ExternalLink className="w-4 h-4 text-gray-600" />
+                  <span className="text-sm font-semibold text-black">How to get your free Google API key</span>
+                </div>
+                {showInstructions ? (
+                  <ChevronUp className="w-4 h-4 text-gray-600" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-gray-600" />
+                )}
+              </button>
+              {showInstructions && (
+                <div className="p-4 bg-white border-t border-gray-200 space-y-4">
+                  {/* Step 1: Get API Key */}
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-semibold text-black">Step 1: Get Your Free API Key</h4>
+                    <ol className="text-sm text-gray-700 space-y-2 list-decimal list-inside ml-2">
+                      <li>
+                        Open <a href="https://console.cloud.google.com" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium">Google Cloud Console</a>
+                      </li>
+                      <li>Select your project (or create a new one)</li>
+                      <li>Go to <strong>APIs & Services → Credentials</strong></li>
+                      <li>Click <strong>Create Credentials → API Key</strong></li>
+                      <li>Copy your API key (it starts with "AIza")</li>
+                    </ol>
+                  </div>
+
+                  {/* Step 2: Enable APIs */}
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-semibold text-black">Step 2: Enable Required APIs</h4>
+                    <p className="text-sm text-gray-700">You need to enable both APIs for the key to work:</p>
+                    
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2">
+                      <div>
+                        <p className="text-sm font-semibold text-blue-900 mb-1">Enable Google Maps APIs:</p>
+                        <ol className="text-sm text-blue-800 space-y-1 list-decimal list-inside ml-2">
+                          <li>Go to <strong>APIs & Services → Library</strong></li>
+                          <li>Search for "Places API"</li>
+                          <li>Click <strong>Enable</strong></li>
+                          <li>Also enable <strong>Maps JavaScript API</strong> (for map visualization)</li>
+                        </ol>
+                      </div>
+                      
+                      <div className="pt-2 border-t border-blue-200">
+                        <p className="text-sm font-semibold text-blue-900 mb-1">Enable YouTube API:</p>
+                        <ol className="text-sm text-blue-800 space-y-1 list-decimal list-inside ml-2">
+                          <li>Go to <strong>APIs & Services → Library</strong></li>
+                          <li>Search for "YouTube Data API v3"</li>
+                          <li>Click <strong>Enable</strong></li>
+                        </ol>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Important Notes */}
+                  <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+                    <p className="text-xs font-semibold text-yellow-900 mb-1">Important Notes:</p>
+                    <ul className="text-xs text-yellow-800 space-y-1 list-disc list-inside">
+                      <li>Google provides free credits monthly (usually $200 worth)</li>
+                      <li>The same API key works for both Maps and YouTube tools</li>
+                      <li>Your key is stored securely and never exposed in logs</li>
+                      <li>You can update or remove your key anytime from this page</li>
+                    </ul>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {hasSavedKey && maskedKey && (
               <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">

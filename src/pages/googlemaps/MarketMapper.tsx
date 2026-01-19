@@ -606,13 +606,6 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
                         <li>Places API</li>
                       </ul>
                     </li>
-                    <li>(Recommended) Restrict key:
-                      <ul className="list-disc list-inside ml-6 mt-1 space-y-1">
-                        <li><strong>Application restriction:</strong> HTTP referrers (your domain)</li>
-                        <li><strong>API restriction:</strong> Places API only</li>
-                        <li className="text-xs text-gray-500">If you're testing locally, allow <code className="bg-gray-100 px-1 rounded">http://localhost:*</code> temporarily.</li>
-                      </ul>
-                    </li>
                   </ol>
                 </div>
               )}

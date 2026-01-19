@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar'
 import { TopBar } from '@/components/TopBar'
+import { ApiKeyReminderModal } from '@/components/ApiKeyReminderModal'
 import { HomeLegacy } from '@/pages/HomeLegacy'
 import { HomeV2 } from '@/pages/HomeV2'
 import { HomeV2Command } from '@/pages/HomeV2Command'
@@ -15,6 +16,8 @@ import { PainPointMiner } from '@/pages/youtube/PainPointMiner'
 import { ContentDNAMapper } from '@/pages/youtube/ContentDNAMapper'
 import { MarketMapper } from '@/pages/googlemaps/MarketMapper'
 import { Settings } from '@/pages/Settings'
+import { useAuth } from '@/contexts/AuthContext'
+import { hasGoogleApiKey } from '@/lib/api'
 
 interface NavigationContext {
   decisionText?: string
@@ -63,9 +66,36 @@ interface NavigationContext {
 }
 
 export function AppShell() {
+  const { token, apiKeyStatus } = useAuth()
   const [activeMainNav, setActiveMainNav] = useState<string>('Home')
   const [activeNestedNav, setActiveNestedNav] = useState<string | null>(null)
   const [navigationContext, setNavigationContext] = useState<NavigationContext | null>(null)
+  const [showApiKeyModal, setShowApiKeyModal] = useState(false)
+
+  // Check if user needs to see API key reminder
+  useEffect(() => {
+    if (token && apiKeyStatus !== null) {
+      const hasKey = hasGoogleApiKey(apiKeyStatus)
+      const hasSeenReminder = localStorage.getItem('blitzresearch_api_key_reminder_seen') === 'true'
+      
+      // Show modal if user is logged in, doesn't have API key, and hasn't seen the reminder
+      if (!hasKey && !hasSeenReminder) {
+        setShowApiKeyModal(true)
+      }
+    }
+  }, [token, apiKeyStatus])
+
+  const handleCloseApiKeyModal = () => {
+    setShowApiKeyModal(false)
+    localStorage.setItem('blitzresearch_api_key_reminder_seen', 'true')
+  }
+
+  const handleGoToSettings = () => {
+    setShowApiKeyModal(false)
+    localStorage.setItem('blitzresearch_api_key_reminder_seen', 'true')
+    setActiveMainNav('Settings')
+    setActiveNestedNav('API Keys')
+  }
 
   const handleMainNavClick = (label: string, disabled?: boolean) => {
     if (disabled) return
@@ -268,30 +298,40 @@ export function AppShell() {
   }
 
   return (
-    <div className="min-h-screen w-full flex">
-      {/* Left Sidebar - Fixed Width */}
-      <div className="w-[280px] flex-shrink-0">
-        <Sidebar
-          activeMainNav={activeMainNav}
-          activeNestedNav={activeNestedNav}
-          onMainNavClick={handleMainNavClick}
-          onNestedNavClick={handleNestedNavClick}
-        />
-      </div>
-      
-      {/* Main Content Area */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-white">
-        {/* Top Bar */}
-        <TopBar />
+    <>
+      <div className="min-h-screen w-full flex">
+        {/* Left Sidebar - Fixed Width */}
+        <div className="w-[280px] flex-shrink-0">
+          <Sidebar
+            activeMainNav={activeMainNav}
+            activeNestedNav={activeNestedNav}
+            onMainNavClick={handleMainNavClick}
+            onNestedNavClick={handleNestedNavClick}
+          />
+        </div>
         
-        {/* Scrollable Main Content */}
-        <main className="flex-1 overflow-y-auto bg-white w-full">
-          <div className="w-full max-w-none px-10 py-8">
-            {renderPage()}
-          </div>
-        </main>
+        {/* Main Content Area */}
+        <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-white">
+          {/* Top Bar */}
+          <TopBar />
+          
+          {/* Scrollable Main Content */}
+          <main className="flex-1 overflow-y-auto bg-white w-full">
+            <div className="w-full max-w-none px-10 py-8">
+              {renderPage()}
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+
+      {/* API Key Reminder Modal */}
+      {showApiKeyModal && (
+        <ApiKeyReminderModal
+          onClose={handleCloseApiKeyModal}
+          onGoToSettings={handleGoToSettings}
+        />
+      )}
+    </>
   )
 }
 
