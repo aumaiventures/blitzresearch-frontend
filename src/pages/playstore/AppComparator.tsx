@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn, markdownToHtmlReport } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
-import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, formatCreditsUsed, DataSizeBucket, ReportType, getExactCreditEstimate } from '@/lib/credits'
+import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, formatCreditsUsed, DataSizeBucket, ReportType } from '@/lib/credits'
 import { 
   extractReviews, 
   generateComparisonReport, 
@@ -80,8 +80,6 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
   // Report preview state
   const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
   const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
-  const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary']))
   
   // Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -228,8 +226,7 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
   }
 
   const handleGenerateReport = () => {
-    if (!token || extractedApps.length === 0) return
-    setShowConfirmModal(true)
+    // ReportPreview handles confirmation modal internally
   }
 
   const confirmGenerateReport = async () => {
@@ -237,13 +234,11 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
 
     if (!hasEnoughCredits(credits, 'DEEP')) {
       setError(`Insufficient credits. Need ${CREDIT_TIERS.DEEP.credits} credits (you have ${credits}).`)
-      setShowConfirmModal(false)
       return
     }
 
     setError(null)
     setIsGenerating(true)
-    setShowConfirmModal(false)
 
     try {
       // Prepare apps data for backend
@@ -307,8 +302,11 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
       })
       
       setReportHtml(htmlReport)
-      setCredits(response.credits_remaining)
       setReportStatus('full')
+      setCredits(response.credits_remaining)
+      
+      // Clear any previous errors on success
+      setError(null)
     } catch (err) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -413,14 +411,6 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
           <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
           <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
         </div>
-      </div>
-
-      {/* Tool Tabs */}
-      <div className="flex gap-2">
-        <button className="px-4 py-3 flex items-center gap-2 bg-gray-800 text-gray-400 hover:text-white rounded-lg transition-colors">
-          <GitCompare className="w-4 h-4" />
-          App Comparator
-        </button>
       </div>
 
       {/* Step 1: Tool Description */}
@@ -714,26 +704,14 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
           reportStatus={reportStatus}
           reportHtml={reportHtml}
           onDownloadCSV={handleDownloadCSV}
-          onGenerateReport={handleGenerateReport}
-          onDownloadPDF={handleDownloadReport}
+          onGenerateReport={confirmGenerateReport}
+          onDownloadPDF={reportStatus === 'full' ? handleDownloadReport : undefined}
           credits={credits}
-          estimatedCredits={getExactCreditEstimate('DEEP', totalReviewsExtracted, 'reviews')}
+          estimatedCredits={null} // App Comparator shows range, not exact estimate
           isGenerating={isGenerating}
-          canGenerate={canGenerateReport}
+          canGenerate={canGenerateReport && !isZeroCredits(credits)}
           toolConfig={appComparatorConfig}
-          showConfirmModal={showConfirmModal}
-          onConfirmGenerate={confirmGenerateReport}
-          onCancelGenerate={() => setShowConfirmModal(false)}
-          expandedSections={expandedSections}
-          onToggleSection={(sectionId) => {
-            const newExpanded = new Set(expandedSections)
-            if (newExpanded.has(sectionId)) {
-              newExpanded.delete(sectionId)
-            } else {
-              newExpanded.add(sectionId)
-            }
-            setExpandedSections(newExpanded)
-          }}
+          previewContext={{ appTitles: extractedApps.map(a => a.app_title) }}
         />
       )}
     </div>

@@ -435,7 +435,82 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
         </div>
       </div>
 
-      {/* Step 3: Report Preview */}
+      {/* Step 3: Data Preview */}
+      {extractedData && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
+              3
+            </div>
+            <h2 className="text-2xl font-semibold text-black">Data Preview</h2>
+          </div>
+
+          <div className="ml-12 space-y-6">
+            {/* Success Message */}
+            <div className="bg-green-100 border border-green-300 rounded-lg p-4 flex items-center gap-2">
+              <CheckCircle className="w-5 h-5 text-green-600" />
+              <span className="text-green-800 font-medium">
+                Extracted {extractedData.clean_reviews} clean reviews for "{extractedData.app_title}"
+              </span>
+            </div>
+
+            {/* Summary Statistics */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
+                <div className="text-sm text-gray-600 mb-1">Total Scraped</div>
+                <div className="text-2xl font-bold text-black">{extractedData.total_scraped}</div>
+                <div className="text-xs text-gray-500">raw reviews pulled</div>
+              </div>
+              <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
+                <div className="text-sm text-gray-600 mb-1">Clean Reviews</div>
+                <div className="text-2xl font-bold text-black">{extractedData.clean_reviews}</div>
+                <div className="text-xs text-gray-500">used for outputs</div>
+              </div>
+              <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
+                <div className="text-sm text-gray-600 mb-1">Duplicates</div>
+                <div className="text-2xl font-bold text-black">{extractedData.duplicates}</div>
+                <div className="text-xs text-gray-500">removed</div>
+              </div>
+              <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
+                <div className="text-sm text-gray-600 mb-1">Quality Score</div>
+                <div className="text-2xl font-bold text-black">{extractedData.quality_score}</div>
+                <div className="text-xs text-gray-500">signal strength</div>
+              </div>
+            </div>
+
+            {/* Preview Table */}
+            <div className="bg-white rounded-lg border border-gray-300 overflow-hidden">
+              <div className="p-4 border-b border-gray-300 bg-gray-50">
+                <h3 className="font-semibold text-black">Preview (first 10 rows)</h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50 border-b border-gray-300">
+                    <tr>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-black">Review_Date</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-black">Rating</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-black">Thumbs_Up</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-black">Review_Text</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {extractedData.reviews.slice(0, 10).map((row, idx) => (
+                      <tr key={idx} className="border-b border-gray-200">
+                        <td className="px-4 py-3 text-sm text-gray-700">{row.Review_Date}</td>
+                        <td className="px-4 py-3 text-sm text-gray-700">{row.Rating}</td>
+                        <td className="px-4 py-3 text-sm text-gray-700">{row.Thumbs_Up}</td>
+                        <td className="px-4 py-3 text-sm text-gray-700 max-w-md truncate">{row.Review_Text}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 4: Report Preview */}
       {extractedData && (
         <ReportPreview
           extractedCount={extractedData.clean_reviews}

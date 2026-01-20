@@ -179,15 +179,43 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       } else if (response.reviews && eventDate) {
         // Backend returned all reviews, split by event date
         const eventDateObj = new Date(eventDate)
+        // Set time to start of day for accurate comparison
+        eventDateObj.setHours(0, 0, 0, 0)
+        
         beforeReviews = response.reviews.filter(review => {
-          const reviewDate = new Date(review.Review_Date)
-          return reviewDate < eventDateObj
+          try {
+            const reviewDate = new Date(review.Review_Date)
+            reviewDate.setHours(0, 0, 0, 0)
+            return reviewDate < eventDateObj
+          } catch (e) {
+            // If date parsing fails, skip this review
+            return false
+          }
         })
         afterReviews = response.reviews.filter(review => {
-          const reviewDate = new Date(review.Review_Date)
-          return reviewDate >= eventDateObj
+          try {
+            const reviewDate = new Date(review.Review_Date)
+            reviewDate.setHours(0, 0, 0, 0)
+            return reviewDate >= eventDateObj
+          } catch (e) {
+            // If date parsing fails, skip this review
+            return false
+          }
         })
+      } else if (response.reviews) {
+        // Fallback: if no event date, use all reviews as "after"
+        afterReviews = response.reviews
+        beforeReviews = []
       }
+      
+      // Debug logging
+      console.log('Before-After Extraction:', {
+        totalReviews: response.reviews?.length || 0,
+        beforeCount: beforeReviews.length,
+        afterCount: afterReviews.length,
+        eventDate,
+        hasBackendSplit: !!(response.before_reviews && response.after_reviews)
+      })
       
       // Calculate distributions for before and after
       const beforeDistribution = calculateSampleDistribution(beforeReviews)
@@ -257,12 +285,11 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
   }
 
   const handleGenerateReport = async () => {
-    if (!token || !extractedData) return
+    // ReportPreview handles confirmation modal internally
+  }
 
-    if (!hasEnoughCredits(credits, getReportType())) {
-      setError(`Insufficient credits. Need ${getCreditsNeeded()} credits (you have ${credits}).`)
-      return
-    }
+  const confirmGenerateReport = async () => {
+    if (!token || !extractedData) return
 
     setError(null)
     setIsGenerating(true)
@@ -283,6 +310,9 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
         report_type: getReportType(), // DEEP (20 credits) for Before-After
         global_rating_distribution: extractedData.global_stats,
         sample_rating_distribution: extractedData.sample_stats,
+        event_date: eventDate, // Pass event date to backend
+        before_count: extractedData.before_count || 0,
+        after_count: extractedData.after_count || 0,
         // Before reviews
         before_one_star_reviews: beforeOneStar.map(r => ({
           Review_Text: r.Review_Text,
@@ -356,6 +386,9 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       setReportHtml(htmlReport)
       setReportStatus('full')
       setCredits(response.credits_remaining)
+      
+      // Clear any previous errors on success
+      setError(null)
     } catch (err: any) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -580,7 +613,119 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
         </div>
       </div>
 
-      {/* Step 3: Report Preview */}
+      {/* Step 3: Data Preview */}
+      {extractedData && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
+              3
+            </div>
+            <h2 className="text-2xl font-semibold text-black">Data Preview</h2>
+          </div>
+
+          <div className="ml-12 space-y-6">
+            {/* Success Message */}
+            <div className="bg-green-100 border border-green-300 rounded-lg p-4 flex items-center gap-2">
+              <CheckCircle className="w-5 h-5 text-green-600" />
+              <span className="text-green-800 font-medium">
+                Extracted {extractedData.before_count || 0} clean reviews for BEFORE and {extractedData.after_count || 0} clean reviews for AFTER for "{extractedData.app_title}"
+              </span>
+            </div>
+
+            {/* Summary Statistics - Before/After Split */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
+                <div className="text-sm text-gray-600 mb-1">Before Reviews</div>
+                <div className="text-2xl font-bold text-black">{extractedData.before_count || 0}</div>
+                <div className="text-xs text-gray-500">clean reviews</div>
+              </div>
+              <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
+                <div className="text-sm text-gray-600 mb-1">After Reviews</div>
+                <div className="text-2xl font-bold text-black">{extractedData.after_count || 0}</div>
+                <div className="text-xs text-gray-500">clean reviews</div>
+              </div>
+              <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
+                <div className="text-sm text-gray-600 mb-1">Δ Avg Rating</div>
+                <div className="text-2xl font-bold text-black">
+                  {extractedData.avg_rating_after && extractedData.avg_rating_before
+                    ? (extractedData.avg_rating_after - extractedData.avg_rating_before).toFixed(2)
+                    : '0.00'}
+                </div>
+                <div className="text-xs text-gray-500">
+                  {extractedData.avg_rating_after && extractedData.avg_rating_before
+                    ? (extractedData.avg_rating_after > extractedData.avg_rating_before ? '↑ improved' : '↓ declined')
+                    : 'N/A'}
+                </div>
+              </div>
+              <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
+                <div className="text-sm text-gray-600 mb-1">Quality Score</div>
+                <div className="text-2xl font-bold text-black">{extractedData.quality_score}</div>
+                <div className="text-xs text-gray-500">signal strength</div>
+              </div>
+            </div>
+
+            {/* Preview Table with Tabs */}
+            <div className="bg-white rounded-lg border border-gray-300 overflow-hidden">
+              <div className="p-4 border-b border-gray-300 bg-gray-50">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-semibold text-black">Preview (first 10 rows)</h3>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setPreviewTab('before')}
+                      className={cn(
+                        "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
+                        previewTab === 'before'
+                          ? "bg-blue-500 text-white"
+                          : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                      )}
+                    >
+                      Before ({extractedData.before_count || 0})
+                    </button>
+                    <button
+                      onClick={() => setPreviewTab('after')}
+                      className={cn(
+                        "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
+                        previewTab === 'after'
+                          ? "bg-blue-500 text-white"
+                          : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                      )}
+                    >
+                      After ({extractedData.after_count || 0})
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50 border-b border-gray-300">
+                    <tr>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-black">Review_Date</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-black">Rating</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-black">Thumbs_Up</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-black">Review_Text</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(previewTab === 'before' 
+                      ? (extractedData.before_reviews || []).slice(0, 10)
+                      : (extractedData.after_reviews || []).slice(0, 10)
+                    ).map((row, idx) => (
+                      <tr key={idx} className="border-b border-gray-200">
+                        <td className="px-4 py-3 text-sm text-gray-700">{row.Review_Date}</td>
+                        <td className="px-4 py-3 text-sm text-gray-700">{row.Rating}</td>
+                        <td className="px-4 py-3 text-sm text-gray-700">{row.Thumbs_Up}</td>
+                        <td className="px-4 py-3 text-sm text-gray-700 max-w-md truncate">{row.Review_Text}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 4: Report Preview */}
       {extractedData && (
         <ReportPreview
           extractedCount={extractedData.clean_reviews}
@@ -588,7 +733,7 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           reportStatus={reportStatus}
           reportHtml={reportHtml}
           onDownloadCSV={handleDownloadCSV}
-          onGenerateReport={handleGenerateReport}
+          onGenerateReport={confirmGenerateReport}
           onDownloadPDF={reportStatus === 'full' ? handleDownloadReport : undefined}
           credits={credits}
           estimatedCredits={estimatedCredits}
