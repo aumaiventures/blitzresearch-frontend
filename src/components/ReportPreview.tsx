@@ -3,6 +3,7 @@ import { Lock, ChevronDown, ChevronUp, Download, Rocket, Loader2, FileText } fro
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { ReportType, DataSizeBucket } from '@/lib/credits'
+import { CREDIT_TIERS } from '@/lib/credits'
 
 interface PreviewJson {
   count: number
@@ -103,7 +104,8 @@ export function ReportPreview({
   }
 
   const isLocked = reportStatus !== 'full'
-  const creditsNeeded = estimatedCredits || 15
+  // Use estimatedCredits if available, otherwise fall back to base tier cost from toolConfig
+  const creditsNeeded = estimatedCredits !== null ? estimatedCredits : CREDIT_TIERS[toolConfig.reportType].credits
 
   // If full report is generated, show it
   if (reportHtml && reportStatus === 'full') {

@@ -10,6 +10,11 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  server: {
+    port: 5173,
+    host: '0.0.0.0', // Allow external connections
+    strictPort: false, // Try next available port if 5173 is taken
+  },
 })
 
 

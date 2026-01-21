@@ -109,9 +109,10 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
 
   const chips = ['Product', 'Strategy', 'Marketing']
 
-  // App Comparator is always DEEP (20 credits)
-  // For comparison, we don't know exact count before generation, so check for base + large
-  const canGenerateReport = extractedApps.length > 0 && hasEnoughCredits(credits, 'DEEP', true) && !isZeroCredits(credits)
+  // App Comparator is always DEEP (20 credits base, 30 if large dataset)
+  // For comparison, we don't know exact count before generation, so check for at least base cost
+  // User can still generate if they have base credits; backend will handle large dataset surcharge
+  const canGenerateReport = extractedApps.length > 0 && credits >= CREDIT_TIERS.DEEP.credits && !isZeroCredits(credits)
   
   const getCreditsNeeded = (): string => {
     // Show range since we don't know exact count before generation

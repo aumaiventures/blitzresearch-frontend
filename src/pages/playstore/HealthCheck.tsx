@@ -89,8 +89,10 @@ export function HealthCheck({ navigationContext }: HealthCheckProps = {}) {
   }
 
   // Allow generation even if exceeded - backend will use random subset
+  // Use estimatedCredits if available, otherwise fall back to base tier cost
+  const creditsNeeded = estimatedCredits !== null ? estimatedCredits : CREDIT_TIERS[getReportType()].credits
   const canGenerateReport = extractedData && 
-    hasEnoughCredits(credits, getReportType(), isLargeDataset) && 
+    credits >= creditsNeeded && 
     !isZeroCredits(credits)
 
   // Bucket reviews by rating

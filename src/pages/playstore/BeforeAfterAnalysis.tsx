@@ -86,9 +86,13 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
   const getReportType = (): ReportType => 'DEEP' // 20 credits
 
   // Estimate credits based on review count
+  // For Before-After, use the actual before + after count, not clean_reviews
   const getCreditEstimate = () => {
     if (!extractedData) return null
-    return estimateCredits(extractedData.clean_reviews, 'reviews', getReportType())
+    const totalReviews = (extractedData.before_count || 0) + (extractedData.after_count || 0)
+    // Fallback to clean_reviews if counts not available
+    const reviewCount = totalReviews > 0 ? totalReviews : extractedData.clean_reviews
+    return estimateCredits(reviewCount, 'reviews', getReportType())
   }
 
   const creditEstimate = getCreditEstimate()
@@ -102,8 +106,10 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
   }
 
   // Allow generation even if exceeded - backend will use random subset
+  // Use estimatedCredits if available, otherwise fall back to base tier cost
+  const creditsNeeded = estimatedCredits !== null ? estimatedCredits : CREDIT_TIERS[getReportType()].credits
   const canGenerateReport = extractedData && 
-    hasEnoughCredits(credits, getReportType(), isLargeDataset) && 
+    credits >= creditsNeeded && 
     !isZeroCredits(credits)
 
   // Bucket reviews by rating
@@ -750,7 +756,7 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       {/* Step 4: Report Preview */}
       {extractedData && (
         <ReportPreview
-          extractedCount={extractedData.clean_reviews}
+          extractedCount={(extractedData.before_count || 0) + (extractedData.after_count || 0) || extractedData.clean_reviews}
           previewJson={previewJson}
           reportStatus={reportStatus}
           reportHtml={reportHtml}

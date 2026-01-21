@@ -429,8 +429,19 @@ export async function extractReviews(
     return data
   } catch (err) {
     console.error('Extraction error:', err)
+    console.error('🔍 Backend URL being used:', url)
+    console.error('🔍 Full error details:', {
+      name: err instanceof Error ? err.name : 'Unknown',
+      message: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack : undefined,
+    })
+    
     if (err instanceof TypeError && err.message.includes('fetch')) {
-      throw new Error(`Network error: ${err.message}. Please check your connection and verify the backend URL: ${BASE_URL}`)
+      // More detailed network error message
+      const errorMsg = err.message.includes('Failed to fetch') 
+        ? `Failed to connect to backend at ${BASE_URL}. This could mean:\n1. The backend server is down\n2. The URL is incorrect\n3. CORS is blocking the request\n4. Your internet connection is down\n\nPlease check the browser console for more details.`
+        : `Network error: ${err.message}. Please check your connection and verify the backend URL: ${BASE_URL}`
+      throw new Error(errorMsg)
     }
     if (err instanceof Error) {
       throw err
