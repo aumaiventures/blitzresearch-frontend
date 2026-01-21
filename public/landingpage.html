@@ -11,6 +11,7 @@
         .gradient-text { background: linear-gradient(to right, #60a5fa, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
         .price-card { transition: transform 0.2s ease; border: 1px solid #30363d; background-color: #161b22; }
         .price-card:hover { transform: translateY(-5px); border-color: #3b82f6; }
+        .price-card.highlight { border-color: #3b82f6; background-color: #1c2128; transform: scale(1.03); }
         
         .big-tag { font-size: 13px; font-weight: 800; padding: 10px 20px; border-radius: 6px; text-transform: uppercase; display: inline-block; margin-bottom: 1.5rem; }
         
@@ -25,24 +26,21 @@
             scroll-behavior: smooth;
         }
         .swipe-container::-webkit-scrollbar { display: none; }
-        
         .swipe-card { 
             min-width: 100%; 
             scroll-snap-align: start; 
             box-sizing: border-box;
             padding-right: 1.5rem;
         }
-        
         @media (min-width: 1024px) { 
             .swipe-card { min-width: 800px; } 
         }
         
         .inner-card { background-color: #1c2128; border: 1px solid #3b82f6; box-shadow: 0 0 30px rgba(59, 130, 246, 0.1); border-radius: 24px; padding: 2.5rem; height: 100%; }
         .next-action { border-top: 1px solid #30363d; margin-top: 1.5rem; padding-top: 1.5rem; font-weight: 600; font-size: 15px; }
-        
-        .intent-tile { display: flex; flex-direction: column; justify-content: space-between; padding: 24px; border: 1px solid #30363d; border-radius: 16px; background-color: #161b22; height: 100%; }
-        
-        /* Small Data Source Tags */
+        .intent-tile { display: flex; flex-direction: column; justify-content: space-between; padding: 24px; border: 1px solid #30363d; border-radius: 16px; background-color: #161b22; height: 100%; transition: background-color 0.2s; }
+        .intent-tile:hover { background-color: rgba(255,255,255,0.02); }
+
         .source-tag {
             font-size: 10px;
             font-weight: 700;
@@ -56,79 +54,67 @@
             display: inline-block;
         }
 
-        /* Dot Navigation */
         .dot { height: 10px; width: 10px; background-color: #374151; border-radius: 50%; display: inline-block; transition: all 0.3s ease; cursor: pointer; }
         .dot.active { background-color: #3b82f6; width: 24px; border-radius: 5px; }
+        
+        .nav-link:hover { color: #3b82f6; transition: color 0.2s; }
     </style>
 </head>
 <body class="antialiased leading-tight">
 
-    <nav class="flex justify-between px-8 py-4 border-b border-gray-800 bg-gray-900/50 backdrop-blur-md sticky top-0 z-50">
+    <nav class="flex justify-between items-center px-8 py-4 border-b border-gray-800 bg-gray-900/50 backdrop-blur-md sticky top-0 z-50">
         <div class="text-2xl font-bold tracking-tighter uppercase">Blitz<span class="text-blue-500">Research</span></div>
-        <button class="bg-blue-600 px-6 py-2 rounded-full font-bold hover:bg-blue-500 transition-all text-base">View Pricing</button>
+        <div class="hidden md:flex gap-8 items-center">
+            <a href="#questions" class="nav-link text-sm font-semibold uppercase tracking-wider">Questions</a>
+            <a href="#examples" class="nav-link text-sm font-semibold uppercase tracking-wider">Examples</a>
+            <button onclick="scrollToPricing()" class="bg-blue-600 px-6 py-2 rounded-full font-bold hover:bg-blue-500 transition-all text-base text-white">View Pricing</button>
+        </div>
     </nav>
 
-    <header class="max-w-6xl mx-auto px-8 pt-16 pb-2 text-center"> 
-        <h1 class="text-5xl md:text-6xl font-extrabold mb-4 tracking-tight leading-none text-white">Turn public data into answers you can act on - <span class="gradient-text">in minutes</span></h1>
-        <p class="text-lg md:text-xl text-gray-400 max-w-3xl mx-auto mb-8">
+    <header class="max-w-6xl mx-auto px-8 pt-16 pb-2 text-center text-white"> 
+        <h1 class="text-5xl md:text-6xl font-extrabold mb-4 tracking-tight leading-none">Turn public data into answers you can act on - <span class="gradient-text">in minutes</span></h1>
+        <p class="text-lg md:text-xl text-gray-400 max-w-3xl mx-auto mb-10">
             Analyze legally available public data via official APIs - without dealing with coding, scraping or limits.
         </p>
-        <button class="bg-blue-600 px-12 py-4 rounded-xl font-bold hover:bg-blue-500 transition-all text-lg shadow-xl shadow-blue-500/20 mb-6 text-white">Get Started</button>
+        <button onclick="scrollToPricing()" class="bg-blue-600 px-12 py-4 rounded-xl font-bold hover:bg-blue-500 transition-all text-lg shadow-xl shadow-blue-500/20 text-white">Get Started</button>
     </header>
 
-    <section class="max-w-6xl mx-auto px-8 pt-4 pb-8"> 
+    <section id="questions" class="max-w-6xl mx-auto px-8 pt-16 pb-8 scroll-mt-24"> 
         <h2 class="text-3xl font-bold mb-2 text-white">Get clear answers to questions like these</h2>
-        <p class="text-gray-400 mb-8 text-lg">We'll analyze public data and give you a clear answer.</p>
+        <p class="text-gray-400 mb-8 text-lg">We’ll analyze public data and give you a clear answer.</p>
         
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div class="intent-tile">
-                <span class="text-lg font-medium">Why users are unhappy with your product - and what's driving it</span>
-                <div>
-                    <span class="source-tag">Play Store reviews</span>
-                    <span class="source-tag">Youtube comments</span>
-                </div>
+                <span class="text-lg font-medium">Why users are unhappy with your product - and what’s driving it</span>
+                <div><span class="source-tag">Play Store reviews</span><span class="source-tag">Youtube comments</span></div>
             </div>
             <div class="intent-tile">
                 <span class="text-lg font-medium">Which features users keep asking for - across thousands of reviews</span>
-                <div>
-                    <span class="source-tag">Play Store Reviews</span>
-                    <span class="source-tag">Youtube comments</span>
-                </div>
+                <div><span class="source-tag">Play Store Reviews</span><span class="source-tag">Youtube comments</span></div>
             </div>
             <div class="intent-tile">
-                <span class="text-lg font-medium">What's about to trend - before it shows up in dashboards</span>
-                <div>
-                    <span class="source-tag">YouTube videos</span>
-                    <span class="source-tag">YouTube comments</span>
-                </div>
+                <span class="text-lg font-medium">What’s about to trend - before it shows up in dashboards</span>
+                <div><span class="source-tag">YouTube videos</span><span class="source-tag">YouTube comments</span></div>
             </div>
             <div class="intent-tile">
                 <span class="text-lg font-medium">How competitors are positioned - based on real user narratives</span>
-                <div>
-                    <span class="source-tag">Compare Reviews</span>
-                    <span class="source-tag">User narratives</span>
-                </div>
+                <div><span class="source-tag">Compare Reviews</span><span class="source-tag">User narratives</span></div>
             </div>
             <div class="intent-tile">
                 <span class="text-lg font-medium">Where demand is high but competition is low - mapped visually</span>
-                <div>
-                    <span class="source-tag">Google Maps</span>
-                    <span class="source-tag">Place metadata</span>
-                </div>
+                <div><span class="source-tag">Google Maps</span><span class="source-tag">Place metadata</span></div>
             </div>
             <div class="intent-tile">
                 <span class="text-lg font-medium">What users are doing instead of what you expected them to do - based on real usage narratives</span>
-                <div>
-                    <span class="source-tag">Playstore Reviews</span>
-                    <span class="source-tag">Youtube Comments</span>
-                    <span class="source-tag">Youtube Videos</span>
-                </div>
+                <div><span class="source-tag">Playstore Reviews</span><span class="source-tag">Youtube Comments</span><span class="source-tag">Youtube Videos</span></div>
             </div>
         </div>
-        <p class="text-sm text-gray-500 mt-6 font-medium uppercase tracking-widest text-center md:text-left">Powered by Official Public APIs from Google & YouTube</p>
+        <p class="text-sm text-gray-500 mt-8 font-medium uppercase tracking-widest text-center md:text-left">
+            Each answer is generated from real public signals — reviews, comments, videos, and maps.
+        </p>
     </section>
 
-    <section class="max-w-6xl mx-auto px-8 py-16 border-t border-gray-800">
+    <section id="examples" class="max-w-6xl mx-auto px-8 py-16 border-t border-gray-800 scroll-mt-24">
         <h2 class="text-3xl font-bold mb-2 text-white">Real decisions teams use BlitzResearch for</h2>
         <p class="text-gray-400 text-base mb-10">Each example below compresses thousands of public signals into an action-ready output.</p>
         
@@ -156,7 +142,7 @@
             <div class="swipe-card">
                 <div class="inner-card">
                     <span class="big-tag bg-red-900/50 text-red-400">YOUTUBE · TRENDS & NARRATIVES</span>
-                    <h4 class="text-3xl font-bold text-white mb-6 leading-tight">What's about to trend in your category - and why?</h4>
+                    <h4 class="text-3xl font-bold text-white mb-6 leading-tight">What’s about to trend in your category - and why?</h4>
                     <div class="space-y-4 text-base">
                         <p><strong class="text-red-400 font-bold uppercase tracking-tighter text-xs">Data analyzed:</strong> 8,400+ viewer comments across 60 recent videos</p>
                         <p class="text-gray-300 italic">A category is shifting. Marketing needs proven hooks and objections for the next campaign.</p>
@@ -202,61 +188,111 @@
         </div>
     </section>
 
-    <section id="pricing" class="max-w-6xl mx-auto px-8 py-16 border-t border-gray-800 mb-16 text-center">
-        <h2 class="text-4xl font-extrabold mb-2 text-white">Select Your Plan</h2>
-        <p class="text-lg text-gray-300 mb-2">You can explore raw data for free. Credits are used only when you generate AI reports.</p>
-        <div class="grid md:grid-cols-3 gap-8 mt-12">
+    <section id="pricing" class="max-w-6xl mx-auto px-8 py-16 border-t border-gray-800 scroll-mt-24 text-center">
+        <h2 class="text-4xl font-extrabold mb-2 text-white">Choose how you want to use BlitzResearch</h2>
+        <p class="text-lg text-gray-300 mb-12">Explore public data for free. Pay only when you generate full AI reports.</p>
+        
+        <div class="grid md:grid-cols-3 gap-8 items-stretch">
             <div class="p-8 rounded-2xl price-card flex flex-col text-left">
-                <h4 class="text-xl font-bold mb-2 text-white">Starter</h4>
-                <div class="text-4xl font-bold mb-4">₹1,499<span class="text-base font-normal text-gray-500"> /mo</span></div>
-                <div class="bg-blue-600/20 text-blue-400 text-sm font-bold py-2 rounded text-center mb-1 uppercase tracking-tight">60 Credits Included</div>
-                <button class="w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 mt-6 text-white">Select Plan</button>
+                <h4 class="text-xl font-bold mb-4 text-white">Free - Explore</h4>
+                <div class="mb-6">
+                    <p class="text-sm font-bold text-gray-500 uppercase mb-4 tracking-widest">What you get</p>
+                    <ul class="space-y-3 text-gray-300 text-sm">
+                        <li>• 5 raw data extractions</li>
+                        <li>• 1 full AI Quick report</li>
+                        <li>• Report previews</li>
+                        <li>• Tool access</li>
+                    </ul>
+                </div>
+                <button class="w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 mt-auto text-white">Start exploring</button>
             </div>
-            <div class="p-8 rounded-2xl border-blue-500 price-card flex flex-col relative shadow-2xl shadow-blue-500/10 md:scale-105 text-left">
-                <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-[10px] font-bold px-4 py-1 rounded-full uppercase text-white text-center">Most Popular</div>
-                <h4 class="text-xl font-bold mb-2 text-white">Pro</h4>
-                <div class="text-4xl font-bold mb-4">₹4,999<span class="text-base font-normal text-gray-500"> /mo</span></div>
-                <div class="bg-blue-600 text-white text-sm font-bold py-2 rounded text-center mb-1 uppercase tracking-tight">140 Credits Included</div>
-                <button class="w-full py-4 bg-blue-600 rounded-xl font-bold hover:bg-blue-700 mt-6 text-white">Select Plan</button>
+            
+            <div class="p-8 rounded-2xl price-card highlight flex flex-col text-left relative">
+                <h4 class="text-xl font-bold mb-2 text-white">Starter - Intro Plan</h4>
+                <div class="text-4xl font-bold mb-4 text-white">₹499 <span class="text-sm font-normal text-gray-400 tracking-normal italic">· valid for 3 months</span></div>
+                <div class="bg-blue-600/20 text-blue-400 text-sm font-bold py-2 rounded text-center mb-6 uppercase tracking-tight">60 credits - use across reports</div>
+                <div class="mb-6">
+                    <p class="text-sm font-bold text-gray-500 uppercase mb-4 tracking-widest">Good for</p>
+                    <ul class="space-y-3 text-gray-300 text-sm">
+                        <li>• Trying multiple analyses</li>
+                        <li>• Understanding patterns</li>
+                        <li>• Making 1-2 real decisions</li>
+                    </ul>
+                </div>
+                <div class="mt-auto">
+                    <button class="w-full py-4 bg-blue-600 rounded-xl font-bold hover:bg-blue-700 text-white">Get started for ₹499</button>
+                    <p class="text-[10px] text-gray-500 text-center mt-2 uppercase tracking-widest">No auto-renewal</p>
+                </div>
             </div>
+            
             <div class="p-8 rounded-2xl price-card flex flex-col text-left">
-                <h4 class="text-xl font-bold mb-2 text-white">Team</h4>
-                <div class="text-4xl font-bold mb-4">₹14,999<span class="text-base font-normal text-gray-500"> /mo</span></div>
-                <div class="bg-blue-600/20 text-blue-400 text-sm font-bold py-2 rounded text-center mb-1 uppercase tracking-tight">320 Credits Included</div>
-                <button class="w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 mt-6 text-white">Select Plan</button>
+                <h4 class="text-xl font-bold mb-2 text-white">Pro - Power Users</h4>
+                <div class="text-4xl font-bold mb-4 text-white">₹999<span class="text-base font-normal text-gray-500"> / month</span></div>
+                <div class="bg-gray-800 text-gray-400 text-sm font-bold py-2 rounded text-center mb-6 uppercase tracking-tight">100 credits per month</div>
+                <div class="mb-6">
+                    <p class="text-sm font-bold text-gray-500 uppercase mb-4 tracking-widest">Good for</p>
+                    <ul class="space-y-3 text-gray-300 text-sm">
+                        <li>• Weekly usage</li>
+                        <li>• Consultants</li>
+                        <li>• Ongoing research</li>
+                    </ul>
+                </div>
+                <button class="w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 mt-auto text-white">Upgrade to Pro</button>
             </div>
+        </div>
+
+        <div class="mt-12 inline-block bg-gray-900/50 border border-gray-800 rounded-2xl p-6">
+            <p class="text-sm font-bold text-white mb-2">Need more credits?</p>
+            <p class="text-lg font-bold text-blue-400">Add-on: ₹199 - 50 credits</p>
+            <p class="text-xs text-gray-500 mt-1 uppercase tracking-widest">No expiry - Use anytime</p>
         </div>
     </section>
 
-    <footer class="py-12 border-t border-gray-800 text-center text-gray-600 text-[11px] tracking-widest uppercase">
-        © 2026 BlitzResearch · Turn public data into answers - in minutes.
+    <footer class="py-16 border-t border-gray-800 bg-gray-950 text-center">
+        <div class="max-w-6xl mx-auto px-8">
+            <div class="mb-6">
+                <p class="text-lg font-bold text-white tracking-tighter uppercase mb-1">BlitzResearch</p>
+                <p class="text-sm text-gray-400">A product of <span class="text-gray-200 font-semibold">Aum AI Ventures</span></p>
+            </div>
+            
+            <div class="mb-8 text-[11px] text-gray-500 uppercase tracking-[0.2em] space-y-2">
+                <p>Registered: UDYAM-TS-20-0145583</p>
+                <p>Powered by legally available public data from official platform APIs</p>
+            </div>
+
+            <div class="pt-8 border-t border-gray-900">
+                <p class="text-xs text-gray-400 mb-2">Have a custom research request?</p>
+                <a href="mailto:blitzresearch.help@gmail.com" class="text-blue-500 font-bold hover:text-blue-400 transition-colors">Contact: blitzresearch.help@gmail.com</a>
+            </div>
+            
+            <p class="mt-12 text-[10px] text-gray-600 uppercase tracking-widest">© 2026 BlitzResearch. All rights reserved.</p>
+        </div>
     </footer>
 
     <script>
+        function scrollToPricing() {
+            document.getElementById('pricing').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) { target.scrollIntoView({ behavior: 'smooth' }); }
+            });
+        });
+
         const container = document.getElementById('carousel');
         const dots = document.querySelectorAll('.dot');
-
         container.addEventListener('scroll', () => {
             const width = container.clientWidth;
             const scrollLeft = container.scrollLeft;
             const activeIndex = Math.round(scrollLeft / width);
-            
             dots.forEach((dot, idx) => {
                 if(idx === activeIndex) dot.classList.add('active');
                 else dot.classList.remove('active');
             });
         });
-
-        dots.forEach(dot => {
-            dot.addEventListener('click', (e) => {
-                const index = e.target.dataset.index;
-                container.scrollTo({
-                    left: container.clientWidth * index,
-                    behavior: 'smooth'
-                });
-            });
-        });
     </script>
 </body>
 </html>
-
