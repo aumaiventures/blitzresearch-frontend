@@ -350,7 +350,8 @@ export async function extractReviews(
   max_reviews: number,
   analysis_mode?: 'before_after' | 'bug_hunter' | 'health_check' | 'diy',
   event_date?: string,
-  window_size?: number
+  window_size?: number,
+  max_reviews_per_period?: number // For before_after mode
 ): Promise<ExtractReviewsResponse> {
   const url = `${BASE_URL.replace(/\/$/, '')}/playstore-extract`
   
@@ -365,10 +366,20 @@ export async function extractReviews(
     payload.analysis_mode = 'before_after'
     payload.event_date = event_date
     payload.window_size = window_size
+    // Backend respects max_reviews_per_period parameter (default 1000)
+    // Always send this parameter - backend will use it to limit each period
+    // Example: max_reviews_per_period: 100 will get 100 reviews per period
+    if (max_reviews_per_period !== undefined && max_reviews_per_period !== null) {
+      payload.max_reviews_per_period = max_reviews_per_period
+    } else {
+      // Default to 1000 if not provided (matches backend default)
+      payload.max_reviews_per_period = 1000
+    }
   }
   
   console.log('Calling extraction endpoint:', url)
-  console.log('Payload:', { 
+  console.log('📤 [Before-After Extraction] Full Payload:', JSON.stringify(payload, null, 2))
+  console.log('Payload fields:', { 
     token: token.substring(0, 10) + '...', 
     app_url, 
     max_reviews,

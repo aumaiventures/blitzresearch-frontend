@@ -159,14 +159,36 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       // Before–After extraction
       const maxRevsPerPeriod = parseInt(maxReviewsPerPeriod, 10)
       const window = parseInt(windowSize, 10)
+      console.log('🔍 [Before-After] Extraction request:', {
+        app_url: playStoreUrl,
+        max_reviews: maxRevsPerPeriod * 2, // Total cap
+        analysis_mode: selectedMode,
+        event_date: eventDate,
+        window_size: window,
+        max_reviews_per_period: maxRevsPerPeriod // Per-period limit (backend respects this)
+      })
+      
       const response = await extractReviews(
         token, 
         playStoreUrl, 
-        maxRevsPerPeriod * 2, // Total for both periods
+        maxRevsPerPeriod * 2, // Total max reviews (cap for both periods)
         selectedMode,
         eventDate,
-        window
+        window,
+        maxRevsPerPeriod // max_reviews_per_period: backend will use this to limit each period
       )
+      
+      console.log('📥 [Before-After] Extraction response:', {
+        has_before_reviews: !!response.before_reviews,
+        before_reviews_count: response.before_reviews?.length || 0,
+        has_after_reviews: !!response.after_reviews,
+        after_reviews_count: response.after_reviews?.length || 0,
+        total_reviews: response.reviews?.length || 0,
+        clean_reviews: response.clean_reviews,
+        response_keys: Object.keys(response),
+        before_count: response.before_count,
+        after_count: response.after_count
+      })
       
       // If backend doesn't split reviews, split them on frontend based on event date
       let beforeReviews: Review[] = []
