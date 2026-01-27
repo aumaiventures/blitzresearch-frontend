@@ -1,3 +1,5 @@
+import { ErrorCode, getErrorMessage, parseBackendError } from './errorHandling'
+
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://blitz-research-hosting.replit.app'
 
 // Debug: Check environment variable (remove after verification)
@@ -23,6 +25,7 @@ export class RateLimitError extends Error {
 /**
  * Structured backend error with a stable code + message.
  * Used for UI guardrails (e.g. EVENT_DATE_TOO_OLD, BEFORE_AFTER_JOB_IN_PROGRESS).
+ * Backend now uses standardized format: { error_code, message }
  */
 export class ApiResponseError extends Error {
   constructor(
@@ -35,9 +38,121 @@ export class ApiResponseError extends Error {
   }
 }
 
+/**
+ * Centralized error handler for API responses
+ * Parses standardized backend error format: { error_code, message }
+ */
+async function handleApiError(response: Response, context: string = 'API request'): Promise<never> {
+  const status = response.status
+  let errorData: any = {}
+  
+  try {
+    const text = await response.text()
+    if (text) {
+      errorData = JSON.parse(text)
+    }
+  } catch {
+    // If parsing fails, use empty object
+  }
+  
+  // Backend now uses standardized format: { error_code, message }
+  const errorCode = errorData.error_code || errorData.errorCode
+  const errorMessage = errorData.message || errorData.error || `HTTP ${status} error`
+  
+  // Handle specific status codes according to backend standards
+  switch (status) {
+    case 401:
+      // Authentication errors
+      if (errorCode === ErrorCode.TOKEN_REQUIRED || errorCode === ErrorCode.INVALID_TOKEN) {
+        throw new ApiResponseError(errorCode, getErrorMessage({ error_code: errorCode, message: errorMessage }), status)
+      }
+      throw new ApiResponseError(ErrorCode.INVALID_TOKEN, 'Session expired. Please log in again', status)
+    
+    case 402:
+      // Credits errors
+      if (errorCode === ErrorCode.INSUFFICIENT_CREDITS) {
+        const creditsNeeded = errorData.credits_needed || errorData.creditsNeeded
+        const creditsHave = errorData.credits_have || errorData.creditsHave
+        const message = creditsNeeded && creditsHave 
+          ? `You need ${creditsNeeded} credits but have ${creditsHave}. Buy more credits.`
+          : errorMessage
+        throw new ApiResponseError(errorCode, message, status)
+      }
+      throw new ApiResponseError(ErrorCode.INSUFFICIENT_CREDITS, errorMessage, status)
+    
+    case 403:
+      // Tier enforcement errors
+      if (errorCode === ErrorCode.REPORT_TYPE_NOT_ALLOWED ||
+          errorCode === ErrorCode.AI_REPORT_LIMIT_REACHED ||
+          errorCode === ErrorCode.RAW_EXTRACTION_LIMIT_REACHED ||
+          errorCode === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
+        throw new ApiResponseError(errorCode, errorMessage, status)
+      }
+      throw new ApiResponseError(errorCode || 'FEATURE_LOCKED', errorMessage, status)
+    
+    case 404:
+      // Not found errors
+      if (errorCode === ErrorCode.APP_NOT_FOUND ||
+          errorCode === ErrorCode.VIDEO_NOT_FOUND ||
+          errorCode === ErrorCode.CHANNEL_NOT_FOUND) {
+        throw new ApiResponseError(errorCode, errorMessage, status)
+      }
+      throw new ApiResponseError(ErrorCode.APP_NOT_FOUND, errorMessage || `${context} not found`, status)
+    
+    case 429:
+      // Rate limit errors
+      const retryAfterHeader = response.headers.get('retry-after')
+      const retryAfterFromHeader = retryAfterHeader ? parseInt(retryAfterHeader, 10) : NaN
+      const retryAfterSeconds = errorData.retry_after_seconds || 
+                                errorData.retry_after || 
+                                errorData.retryAfterSeconds ||
+                                (Number.isFinite(retryAfterFromHeader) ? retryAfterFromHeader : 120)
+      
+      if (errorCode === ErrorCode.RATE_LIMIT || 
+          errorCode === ErrorCode.SERVER_BUSY || 
+          errorCode === ErrorCode.PLAYSTORE_RATE_LIMIT) {
+        const errorType = errorCode === ErrorCode.SERVER_BUSY ? 'SERVER_BUSY' :
+                          errorCode === ErrorCode.PLAYSTORE_RATE_LIMIT ? 'PLAYSTORE_RATE_LIMIT' : 'RATE_LIMIT'
+        throw new RateLimitError(errorType, retryAfterSeconds, errorMessage)
+      }
+      
+      // Fallback for legacy rate limit responses
+      throw new RateLimitError('RATE_LIMIT', retryAfterSeconds, errorMessage || 'Rate limit exceeded. Please wait before trying again.')
+    
+    default:
+      // Other errors - use standardized format if available
+      if (errorCode) {
+        throw new ApiResponseError(errorCode, errorMessage, status)
+      }
+      throw new Error(`${context} failed (${status}): ${errorMessage}`)
+  }
+}
+
 export interface VerifyTokenResponse {
   valid: boolean
   credits_remaining: number
+  tier?: 'FREE' | 'STARTER' | 'PRO'
+  entitlements?: {
+    features?: Record<string, boolean>
+    allowed_report_types?: ('QUICK' | 'STANDARD' | 'DEEP')[]
+    limits?: Record<string, number>
+    usage?: Record<string, number>
+  }
+  expiry_date?: string | null
+}
+
+export interface UserPlanResponse {
+  tier: 'FREE' | 'STARTER' | 'PRO' // Effective tier (FREE if expired)
+  credits_balance: number
+  entitlements: {
+    features: Record<string, boolean>
+    allowed_report_types: ('QUICK' | 'STANDARD' | 'DEEP')[]
+    limits: Record<string, number>
+    usage: Record<string, number>
+  }
+  expiry_date?: string | null // tier_expires_at from backend
+  tier_expired?: boolean // true if tier has expired
+  stored_tier?: 'FREE' | 'STARTER' | 'PRO' // Original tier from DB (before expiry check)
 }
 
 // API Key Management
@@ -450,6 +565,37 @@ export async function verifyToken(token: string): Promise<VerifyTokenResponse> {
   return response.json()
 }
 
+// Get user plan and entitlements
+export async function getUserPlan(token: string): Promise<UserPlanResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/me`
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+    })
+
+    if (response.status === 401) {
+      throw new Error('Invalid token. Please log in again.')
+    }
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      throw new Error(`Failed to fetch user plan (${response.status}): ${errorText || 'Unknown error'}`)
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred while fetching user plan.')
+  }
+}
+
 // Extract reviews
 export async function extractReviews(
   token: string,
@@ -507,95 +653,31 @@ export async function extractReviews(
     console.log('Response status:', response.status)
     console.log('Response headers:', Object.fromEntries(response.headers.entries()))
 
-    if (response.status === 401) {
-      throw new Error('Invalid token. Please log in again.')
-    }
-
-    if (response.status === 400) {
-      const data: any = await response.json().catch(() => ({}))
-      // New backend style: { error_code, message }
-      if (data?.error_code) {
-        throw new ApiResponseError(
-          String(data.error_code),
-          String(data.message || data.error || 'Invalid request'),
-          400
-        )
-      }
-      const error: ApiError = data
-      throw new Error(error.error || 'Invalid request')
-    }
-
-    // Handle rate limit errors (429, 409)
-    if (response.status === 429 || response.status === 409) {
-      // Prefer explicit backend hint, otherwise fall back to Retry-After header, otherwise 120s.
-      const retryAfterHeader = response.headers.get('retry-after')
-      const retryAfterFromHeader = retryAfterHeader ? parseInt(retryAfterHeader, 10) : NaN
-
-      try {
-        const errorData: any = await response.json().catch(() => ({}))
-        console.warn('⚠️ Rate limit response body:', errorData)
-
-        // New backend style for specific guardrails (no retry_after_seconds):
-        // { error_code: "BEFORE_AFTER_JOB_IN_PROGRESS", message: "..." }
-        if (errorData?.error_code) {
-          throw new ApiResponseError(
-            String(errorData.error_code),
-            String(errorData.message || errorData.error || 'Too many requests'),
-            response.status
-          )
-        }
-
-        // Accept multiple backend shapes:
-        // - { error: "RATE_LIMIT", retry_after_seconds: 90 }
-        // - { error: "RATE_LIMIT", retry_after: 90 }
-        // - { code: "RATE_LIMIT", retry_after_seconds: 90 }
-        const rawType = (errorData?.error || errorData?.code || errorData?.type) as string | undefined
-        const rawRetry =
-          errorData?.retry_after_seconds ??
-          errorData?.retry_after ??
-          errorData?.retryAfterSeconds
-
-        const retryAfterSeconds =
-          typeof rawRetry === 'number'
-            ? rawRetry
-            : typeof rawRetry === 'string'
-              ? parseInt(rawRetry, 10)
-              : Number.isFinite(retryAfterFromHeader)
-                ? retryAfterFromHeader
-                : 120
-
-        const errorType: 'RATE_LIMIT' | 'SERVER_BUSY' | 'PLAYSTORE_RATE_LIMIT' =
-          rawType === 'SERVER_BUSY' || rawType === 'PLAYSTORE_RATE_LIMIT' || rawType === 'RATE_LIMIT'
-            ? rawType
-            : 'RATE_LIMIT'
-
-        const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60))
-        const msg =
-          errorType === 'PLAYSTORE_RATE_LIMIT'
-            ? `Play Store is rate-limiting requests. Try again in ~${minutes} minute(s).`
-            : errorType === 'SERVER_BUSY'
-              ? `Server is busy. Try again in ~${minutes} minute(s).`
-              : `Rate limit exceeded. Try again in ~${minutes} minute(s).`
-
-        throw new RateLimitError(errorType, retryAfterSeconds, msg)
-      } catch (parseError) {
-        if (parseError instanceof RateLimitError) throw parseError
-        if (parseError instanceof ApiResponseError) throw parseError
-        const fallbackSeconds = Number.isFinite(retryAfterFromHeader) ? retryAfterFromHeader : 120
-        throw new RateLimitError('RATE_LIMIT', fallbackSeconds, 'Rate limit exceeded. Please wait before trying again.')
-      }
-    }
-
-    if (response.status === 404) {
-      const errorText = await response.text()
-      console.error('404 Error response:', errorText)
-      throw new Error(`Extraction endpoint not found (404). URL: ${url}. Please verify the backend endpoint exists.`)
-    }
-
+    // Handle non-OK responses using centralized error handler
     if (!response.ok) {
-      const errorText = await response.text()
-      console.error('Error response:', errorText)
-      throw new Error(`Extraction failed (${response.status}): ${errorText || 'Unknown error'}`)
+      // Special handling for 400 (validation errors) - may not have standardized format
+      if (response.status === 400) {
+        try {
+          const data: any = await response.json().catch(() => ({}))
+          // Backend standardized format: { error_code, message }
+          if (data?.error_code) {
+            throw new ApiResponseError(
+              String(data.error_code),
+              String(data.message || data.error || 'Invalid request'),
+              400
+            )
+          }
+          // Legacy format fallback
+          const error: ApiError = data
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      // Use centralized error handler for all other errors
+      await handleApiError(response, 'Extraction')
     }
 
     const data = await response.json()
@@ -640,27 +722,28 @@ export async function generateReport(
     body: JSON.stringify(payload),
   })
 
-  if (response.status === 401) {
-    throw new Error('Invalid token. Please log in again.')
-  }
-
-  if (response.status === 402) {
-    const error: ApiError = await response.json()
-    throw new Error(`Insufficient credits. Need ${error.credits_needed || 'more'} credits.`)
-  }
-
-  if (response.status === 413) {
-    const error: any = await response.json()
-    throw new Error(error.error || 'Dataset too large. Please narrow your selection or generate multiple reports.')
-  }
-
-  if (response.status === 400) {
-    const error: any = await response.json()
-    throw new Error(error.error || 'Invalid request')
-  }
-
+  // Handle non-OK responses using centralized error handler
   if (!response.ok) {
-    throw new Error('Report generation failed. Please try again.')
+    // Special handling for 413 (payload too large)
+    if (response.status === 413) {
+      try {
+        const error: any = await response.json().catch(() => ({}))
+        if (error?.error_code) {
+          throw new ApiResponseError(
+            String(error.error_code),
+            String(error.message || error.error || 'Dataset too large'),
+            413
+          )
+        }
+        throw new Error(error.error || 'Dataset too large. Please narrow your selection or generate multiple reports.')
+      } catch (err) {
+        if (err instanceof ApiResponseError || err instanceof Error) throw err
+        throw new Error('Dataset too large')
+      }
+    }
+    
+    // Use centralized error handler for all other errors
+    await handleApiError(response, 'Report generation')
   }
 
   return response.json()
@@ -700,22 +783,28 @@ export async function generateComparisonReport(
     body: JSON.stringify(payload),
   })
 
-  if (response.status === 401) {
-    throw new Error('Invalid token. Please log in again.')
-  }
-
-  if (response.status === 402) {
-    const error: ApiError = await response.json()
-    throw new Error(`Insufficient credits. Need ${error.credits_needed || 'more'} credits.`)
-  }
-
-  if (response.status === 400) {
-    const error: ApiError = await response.json()
-    throw new Error(error.error || 'Invalid request')
-  }
-
+  // Handle non-OK responses using centralized error handler
   if (!response.ok) {
-    throw new Error('Comparison report generation failed. Please try again.')
+    // Special handling for 400 (validation errors)
+    if (response.status === 400) {
+      try {
+        const error: any = await response.json().catch(() => ({}))
+        if (error?.error_code) {
+          throw new ApiResponseError(
+            String(error.error_code),
+            String(error.message || error.error || 'Invalid request'),
+            400
+          )
+        }
+        throw new Error(error.error || 'Invalid request')
+      } catch (err) {
+        if (err instanceof ApiResponseError || err instanceof Error) throw err
+        throw new Error('Invalid request')
+      }
+    }
+    
+    // Use centralized error handler for all other errors
+    await handleApiError(response, 'App comparison report generation')
   }
 
   return response.json()
@@ -817,22 +906,28 @@ export async function extractYouTubeTrendData(
       }),
     })
 
-    if (response.status === 400) {
-      const error: ApiError = await response.json()
-      throw new Error(error.error || 'Invalid request')
-    }
-
-    if (response.status === 401) {
-      throw new Error('Invalid token. Please log in again.')
-    }
-
-    if (response.status === 403) {
-      throw new Error('YouTube API quota exceeded or not enabled')
-    }
-
+    // Handle non-OK responses using centralized error handler
     if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`Extraction failed (${response.status}): ${errorText || 'Unknown error'}`)
+      // Special handling for 400 (validation errors)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            throw new ApiResponseError(
+              String(error.error_code),
+              String(error.message || error.error || 'Invalid request'),
+              400
+            )
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      // Use centralized error handler for all other errors
+      await handleApiError(response, 'YouTube Trend Spotter extraction')
     }
 
     return response.json()
@@ -869,26 +964,28 @@ export async function generateYouTubeTrendReport(
       }),
     })
 
-    if (response.status === 401) {
-      throw new Error('Invalid token. Please log in again.')
-    }
-
-    if (response.status === 402) {
-      const error: ApiError = await response.json()
-      throw new Error(`Insufficient credits. Need ${error.credits_needed || 10} credits.`)
-    }
-
-    if (response.status === 400) {
-      const error: ApiError = await response.json()
-      throw new Error(error.error || 'Invalid request')
-    }
-
-    if (response.status === 403) {
-      throw new Error('YouTube API quota exceeded')
-    }
-
+    // Handle non-OK responses using centralized error handler
     if (!response.ok) {
-      throw new Error('Report generation failed. Please try again.')
+      // Special handling for 400 (validation errors)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            throw new ApiResponseError(
+              String(error.error_code),
+              String(error.message || error.error || 'Invalid request'),
+              400
+            )
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      // Use centralized error handler for all other errors
+      await handleApiError(response, 'YouTube Trend Spotter report generation')
     }
 
     return response.json()
@@ -1009,22 +1106,60 @@ export async function extractYouTubePainPointMinerData(
       throw new Error(error.error || 'Invalid request')
     }
     
-    if (response.status === 401) {
-      throw new Error('Invalid token. Please log in again.')
-    }
-    
-    if (response.status === 403) {
-      throw new Error('YouTube API quota exceeded or not enabled')
-    }
-    
+    // Handle non-OK responses using centralized error handler
     if (!response.ok) {
-      const errorText = await response.text()
-      try {
-        const errorJson = JSON.parse(errorText)
-        throw new Error(errorJson.error || `Extraction failed (${response.status})`)
-      } catch {
-        throw new Error(`Extraction failed (${response.status}): ${errorText || 'Unknown error'}`)
+      // Special handling for 400 (validation errors)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            throw new ApiResponseError(
+              String(error.error_code),
+              String(error.message || error.error || 'Invalid request'),
+              400
+            )
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
       }
+      
+      // For 403, check if it's a tier enforcement error before assuming API quota error
+      if (response.status === 403) {
+        try {
+          const errorData: any = await response.json().catch(() => ({}))
+          // Backend standardized format: { error_code, message }
+          if (errorData?.error_code) {
+            // Check if it's a tier enforcement error
+            if (errorData.error_code === 'RAW_EXTRACTION_LIMIT_REACHED' ||
+                errorData.error_code === 'AI_REPORT_LIMIT_REACHED' ||
+                errorData.error_code === 'REPORT_TYPE_NOT_ALLOWED' ||
+                errorData.error_code === 'FEATURE_LOCKED_BEFORE_AFTER') {
+              throw new ApiResponseError(
+                String(errorData.error_code),
+                String(errorData.message || 'Feature not available on your plan'),
+                403
+              )
+            }
+            // Other 403 errors (like API quota) use the error code
+            throw new ApiResponseError(
+              String(errorData.error_code),
+              String(errorData.message || 'Access denied'),
+              403
+            )
+          }
+          // Legacy format - assume API quota error
+          throw new Error('YouTube API quota exceeded or not enabled')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Access denied')
+        }
+      }
+      
+      // Use centralized error handler for all other errors
+      await handleApiError(response, 'Pain Point Miner extraction')
     }
     
     const data = await response.json()
@@ -1173,27 +1308,60 @@ export async function generateYouTubePainPointReport(
       'access-control-allow-methods': response.headers.get('access-control-allow-methods'),
     })
 
-    if (response.status === 401) {
-      throw new Error('Invalid token. Please log in again.')
-    }
-
-    if (response.status === 402) {
-      const error: ApiError = await response.json()
-      throw new Error(`Insufficient credits. Need ${error.credits_needed || 25} credits.`)
-    }
-
-    if (response.status === 400) {
-      const error: ApiError = await response.json()
-      throw new Error(error.error || 'Invalid request')
-    }
-
-    if (response.status === 403) {
-      throw new Error('YouTube API quota exceeded')
-    }
-
+    // Handle non-OK responses using centralized error handler
     if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`Report generation failed (${response.status}): ${errorText || 'Unknown error'}`)
+      // Special handling for 400 (validation errors)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            throw new ApiResponseError(
+              String(error.error_code),
+              String(error.message || error.error || 'Invalid request'),
+              400
+            )
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      // For 403, check if it's a tier enforcement error before assuming API quota error
+      if (response.status === 403) {
+        try {
+          const errorData: any = await response.json().catch(() => ({}))
+          // Backend standardized format: { error_code, message }
+          if (errorData?.error_code) {
+            // Check if it's a tier enforcement error
+            if (errorData.error_code === 'RAW_EXTRACTION_LIMIT_REACHED' ||
+                errorData.error_code === 'AI_REPORT_LIMIT_REACHED' ||
+                errorData.error_code === 'REPORT_TYPE_NOT_ALLOWED' ||
+                errorData.error_code === 'FEATURE_LOCKED_BEFORE_AFTER') {
+              throw new ApiResponseError(
+                String(errorData.error_code),
+                String(errorData.message || 'Feature not available on your plan'),
+                403
+              )
+            }
+            // Other 403 errors (like API quota) use the error code
+            throw new ApiResponseError(
+              String(errorData.error_code),
+              String(errorData.message || 'Access denied'),
+              403
+            )
+          }
+          // Legacy format - assume API quota error
+          throw new Error('YouTube API quota exceeded')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Access denied')
+        }
+      }
+      
+      // Use centralized error handler for all other errors
+      await handleApiError(response, 'Pain Point Miner report generation')
     }
 
     const data = await response.json()
@@ -1303,15 +1471,60 @@ export async function extractYouTubeContentDNAData(
         comment_sort: include_comments ? (comment_sort || 'relevance') : undefined,
       }),
     })
-    if (response.status === 400) {
-      const error: ApiError = await response.json()
-      throw new Error(error.error || 'Invalid request')
-    }
-    if (response.status === 401) throw new Error('Invalid token. Please log in again.')
-    if (response.status === 403) throw new Error('YouTube API quota exceeded or not enabled')
+    // Handle non-OK responses using centralized error handler
     if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`Extraction failed (${response.status}): ${errorText || 'Unknown error'}`)
+      // Special handling for 400 (validation errors)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            throw new ApiResponseError(
+              String(error.error_code),
+              String(error.message || error.error || 'Invalid request'),
+              400
+            )
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      // For 403, check if it's a tier enforcement error before assuming API quota error
+      if (response.status === 403) {
+        try {
+          const errorData: any = await response.json().catch(() => ({}))
+          // Backend standardized format: { error_code, message }
+          if (errorData?.error_code) {
+            // Check if it's a tier enforcement error
+            if (errorData.error_code === 'RAW_EXTRACTION_LIMIT_REACHED' ||
+                errorData.error_code === 'AI_REPORT_LIMIT_REACHED' ||
+                errorData.error_code === 'REPORT_TYPE_NOT_ALLOWED' ||
+                errorData.error_code === 'FEATURE_LOCKED_BEFORE_AFTER') {
+              throw new ApiResponseError(
+                String(errorData.error_code),
+                String(errorData.message || 'Feature not available on your plan'),
+                403
+              )
+            }
+            // Other 403 errors (like API quota) use the error code
+            throw new ApiResponseError(
+              String(errorData.error_code),
+              String(errorData.message || 'Access denied'),
+              403
+            )
+          }
+          // Legacy format - assume API quota error
+          throw new Error('YouTube API quota exceeded or not enabled')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Access denied')
+        }
+      }
+      
+      // Use centralized error handler for all other errors
+      await handleApiError(response, 'Content DNA extraction')
     }
     const data = await response.json()
     
@@ -1356,17 +1569,61 @@ export async function generateYouTubeContentDNAReport(
         comment_sort: payload.include_comments ? (payload.comment_sort || 'relevance') : undefined,
       }),
     })
-    if (response.status === 401) throw new Error('Invalid token. Please log in again.')
-    if (response.status === 402) {
-      const error: ApiError = await response.json()
-      throw new Error(`Insufficient credits. Need ${error.credits_needed || 20} credits.`)
+    // Handle non-OK responses using centralized error handler
+    if (!response.ok) {
+      // Special handling for 400 (validation errors)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            throw new ApiResponseError(
+              String(error.error_code),
+              String(error.message || error.error || 'Invalid request'),
+              400
+            )
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      // For 403, check if it's a tier enforcement error before assuming API quota error
+      if (response.status === 403) {
+        try {
+          const errorData: any = await response.json().catch(() => ({}))
+          // Backend standardized format: { error_code, message }
+          if (errorData?.error_code) {
+            // Check if it's a tier enforcement error
+            if (errorData.error_code === 'RAW_EXTRACTION_LIMIT_REACHED' ||
+                errorData.error_code === 'AI_REPORT_LIMIT_REACHED' ||
+                errorData.error_code === 'REPORT_TYPE_NOT_ALLOWED' ||
+                errorData.error_code === 'FEATURE_LOCKED_BEFORE_AFTER') {
+              throw new ApiResponseError(
+                String(errorData.error_code),
+                String(errorData.message || 'Feature not available on your plan'),
+                403
+              )
+            }
+            // Other 403 errors (like API quota) use the error code
+            throw new ApiResponseError(
+              String(errorData.error_code),
+              String(errorData.message || 'Access denied'),
+              403
+            )
+          }
+          // Legacy format - assume API quota error
+          throw new Error('YouTube API quota exceeded')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Access denied')
+        }
+      }
+      
+      // Use centralized error handler for all other errors
+      await handleApiError(response, 'Content DNA report generation')
     }
-    if (response.status === 400) {
-      const error: ApiError = await response.json()
-      throw new Error(error.error || 'Invalid request')
-    }
-    if (response.status === 403) throw new Error('YouTube API quota exceeded')
-    if (!response.ok) throw new Error('Report generation failed. Please try again.')
     return response.json()
   } catch (err) {
     if (err instanceof TypeError && err.message.includes('fetch')) {

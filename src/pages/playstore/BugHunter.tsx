@@ -9,6 +9,8 @@ import { extractReviews, generateReport, type Review, type RatingDistribution } 
 import { ReportPreview } from '@/components/ReportPreview'
 import { bugHunterConfig } from '@/lib/reportPreviewConfigs'
 import { generateBugHunterPreview, type PreviewJson } from '@/lib/previewUtils'
+import { UsageIndicator } from '@/components/UsageIndicator'
+import { hasReachedLimit, isFreeExtractionLimitReached, isFreeReportLimitReached } from '@/lib/tiers'
 
 interface NavigationContext {
   decisionText?: string
@@ -21,7 +23,7 @@ interface BugHunterProps {
 }
 
 export function BugHunter({ navigationContext }: BugHunterProps = {}) {
-  const { token, credits, setCredits } = useAuth()
+  const { token, credits, setCredits, userPlan } = useAuth()
   // Mode is fixed to bug_hunter
   const selectedMode = 'Bug Hunter'
   const [isExtracting, setIsExtracting] = useState(false)
@@ -91,9 +93,15 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
   // Allow generation even if exceeded - backend will use random subset
   // Use estimatedCredits if available, otherwise fall back to base tier cost
   const creditsNeeded = estimatedCredits !== null ? estimatedCredits : CREDIT_TIERS[getReportType()].credits
+  
+  // For FREE tier: check if AI report limit is reached
+  const freeExtractionLimitReached = isFreeExtractionLimitReached(userPlan)
+  const freeReportLimitReached = isFreeReportLimitReached(userPlan)
+  
   const canGenerateReport = extractedData && 
     credits >= creditsNeeded && 
-    !isZeroCredits(credits)
+    !isZeroCredits(credits) &&
+    !freeReportLimitReached
 
   // Bucket reviews by rating
   const bucketReviews = (reviews: Review[]) => {
@@ -340,11 +348,13 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
           </p>
         </div>
 
-        {/* Credits Card */}
-        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-        </div>
+        {/* Credits Card - Only show for STARTER/PRO users */}
+        {userPlan && userPlan.tier !== 'FREE' && (
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+          </div>
+        )}
       </div>
 
       {/* Step 1: Tool Description */}
@@ -411,23 +421,29 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
 
           {/* Extract Button */}
           <div className="flex items-start gap-4">
-            <Button
-              onClick={handleExtract}
-              disabled={isExtracting || !playStoreUrl.trim()}
-              className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
-            >
-              {isExtracting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Extracting...
-                </>
-              ) : (
-                <>
-                  <Zap className="w-4 h-4 mr-2" />
-                  Extract Data (FREE)
-                </>
+            <div className="flex flex-col gap-2">
+              <Button
+                onClick={handleExtract}
+                disabled={isExtracting || !playStoreUrl.trim() || freeExtractionLimitReached}
+                className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
+              >
+                {isExtracting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Extracting...
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-4 h-4 mr-2" />
+                    Extract Data (FREE)
+                  </>
+                )}
+              </Button>
+              <UsageIndicator limitKey="raw_extractions" label="Extractions" />
+              {userPlan?.tier === 'FREE' && (
+                <UsageIndicator limitKey="ai_quick_reports" label="AI Reports" />
               )}
-            </Button>
+            </div>
             <div className="flex-1">
               <p className="text-sm text-gray-600">
                 Tip: Extraction is always free. AI report cost only applies when you generate the report.
@@ -521,11 +537,12 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
           reportHtml={reportHtml}
           onDownloadCSV={handleDownloadCSV}
           onGenerateReport={handleGenerateReport}
+          error={error}
           onDownloadPDF={reportStatus === 'full' ? handleDownloadReport : undefined}
           credits={credits}
           estimatedCredits={estimatedCredits}
           isGenerating={isGenerating}
-          canGenerate={canGenerateReport && !isZeroCredits(credits)}
+          canGenerate={canGenerateReport && !isZeroCredits(credits) && !freeReportLimitReached}
           isLargeDataset={isLargeDataset}
           isDatasetExceeded={isDatasetExceeded}
           toolConfig={bugHunterConfig}

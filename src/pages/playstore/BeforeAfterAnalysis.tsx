@@ -11,6 +11,10 @@ import { beforeAfterConfig } from '@/lib/reportPreviewConfigs'
 import { generateBeforeAfterPreview, type PreviewJson } from '@/lib/previewUtils'
 import { RateLimitBanner } from '@/components/RateLimitBanner'
 import { parseRateLimitError } from '@/lib/rateLimit'
+import { LockedFeature } from '@/components/LockedFeature'
+import { isBeforeAfterAvailable, hasReachedLimit, isFreeExtractionLimitReached, isFreeReportLimitReached } from '@/lib/tiers'
+import { isFeatureLockedError, getTierErrorMessage, parseBackendError } from '@/lib/errorHandling'
+import { UsageIndicator } from '@/components/UsageIndicator'
 
 interface NavigationContext {
   decisionText?: string
@@ -23,12 +27,35 @@ interface BeforeAfterAnalysisProps {
 }
 
 export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisProps = {}) {
-  const { token, credits, setCredits } = useAuth()
+  const { token, credits, setCredits, userPlan } = useAuth()
   // Mode is fixed to before_after
   const selectedMode = 'before_after'
+  
+  // Check if Before-After is available (Pro+ only)
+  const isAvailable = isBeforeAfterAvailable(userPlan)
+  
+  // If not available, show locked state
+  if (!isAvailable) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-4">
+          <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
+            1
+          </div>
+          <h1 className="text-3xl font-semibold text-black">Before–After Analysis</h1>
+        </div>
+        <LockedFeature
+          featureName="Before–After Analysis"
+          requiredTier="PRO"
+          currentTier={userPlan?.tier}
+        />
+      </div>
+    )
+  }
   const [isExtracting, setIsExtracting] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [errorObject, setErrorObject] = useState<any>(null)
   const [rateLimitInfo, setRateLimitInfo] = useState<{ type: 'RATE_LIMIT' | 'SERVER_BUSY' | 'PLAYSTORE_RATE_LIMIT', retryAfterSeconds: number, message: string } | null>(null)
   const [eventDateError, setEventDateError] = useState<string | null>(null)
   const [warningMessage, setWarningMessage] = useState<string | null>(null)
@@ -116,9 +143,15 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
   // Allow generation even if exceeded - backend will use random subset
   // Use estimatedCredits if available, otherwise fall back to base tier cost
   const creditsNeeded = estimatedCredits !== null ? estimatedCredits : CREDIT_TIERS[getReportType()].credits
+  
+  // For FREE tier: check if AI report limit is reached
+  const freeExtractionLimitReached = isFreeExtractionLimitReached(userPlan)
+  const freeReportLimitReached = isFreeReportLimitReached(userPlan)
+  
   const canGenerateReport = extractedData && 
     credits >= creditsNeeded && 
-    !isZeroCredits(credits)
+    !isZeroCredits(credits) &&
+    !freeReportLimitReached
 
   // Bucket reviews by rating
   const bucketReviews = (reviews: Review[]) => {
@@ -372,23 +405,56 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           retryAfterSeconds: err.retryAfterSeconds,
           message: err.message,
         })
-        setError(null) // Clear generic error
+        setError(null)
+      setErrorObject(null) // Clear generic error
         return
       }
 
       // Handle structured backend guardrail errors
       if (err instanceof ApiResponseError) {
-        if (err.errorCode === 'EVENT_DATE_TOO_OLD') {
+        // Use standardized error codes and messages
+        if (err.errorCode === ErrorCode.EVENT_DATE_TOO_OLD) {
           setEventDateError('Before–After supports dates within the last 60 days.')
-          setError(err.message)
+          setErrorObject(err)
+          setError(getErrorMessage(err))
           return
         }
-        if (err.errorCode === 'BEFORE_AFTER_JOB_IN_PROGRESS') {
+        if (err.errorCode === ErrorCode.BEFORE_AFTER_JOB_IN_PROGRESS) {
           setJobInProgress(true)
-          setJobInProgressMessage(err.message || 'Before–After is already running. Please wait…')
+          setJobInProgressMessage(getErrorMessage(err))
           setError(null)
+      setErrorObject(null)
+          setErrorObject(null)
           return
         }
+        if (err.errorCode === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
+          // Don't crash - just show error message, user can upgrade
+          setErrorObject(err)
+          setError(getErrorMessage(err))
+          return
+        }
+        if (err.errorCode === ErrorCode.RAW_EXTRACTION_LIMIT_REACHED) {
+          setErrorObject(err)
+          setError(getErrorMessage(err))
+          return
+        }
+        // Handle other tier enforcement errors
+        if (isTierEnforcementError(err) || isLimitReachedError(err)) {
+          setErrorObject(err)
+          setError(getErrorMessage(err))
+          return
+        }
+        // Use backend-provided message
+        setErrorObject(err)
+        setError(getErrorMessage(err))
+        return
+      }
+      
+      // Check for feature lock in error message
+      const parsedError = parseBackendError(err)
+      if (parsedError && isFeatureLockedError(parsedError)) {
+        setError(getTierErrorMessage(parsedError, 'Before–After Analysis'))
+        return
       }
 
       if (err instanceof Error) {
@@ -537,7 +603,45 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       
       // Clear any previous errors on success
       setError(null)
+      setErrorObject(null)
     } catch (err: any) {
+      // Handle feature lock errors
+      const parsedError = parseBackendError(err)
+      if (parsedError && isFeatureLockedError(parsedError)) {
+        setErrorObject(parsedError)
+        setError(getTierErrorMessage(parsedError, 'Before–After Analysis'))
+        setIsGenerating(false)
+        return
+      }
+      
+      if (err instanceof ApiResponseError) {
+        // Use standardized error codes and messages
+        if (err.errorCode === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
+          setErrorObject(err)
+          setError(getErrorMessage(err))
+          setIsGenerating(false)
+          return
+        }
+        if (err.errorCode === ErrorCode.REPORT_TYPE_NOT_ALLOWED || 
+            err.errorCode === ErrorCode.AI_REPORT_LIMIT_REACHED) {
+          setErrorObject(err)
+          setError(getErrorMessage(err))
+          setIsGenerating(false)
+          return
+        }
+        // Handle other tier enforcement errors
+        if (isTierEnforcementError(err) || isLimitReachedError(err)) {
+          setErrorObject(err)
+          setError(getErrorMessage(err))
+          setIsGenerating(false)
+          return
+        }
+        // Use backend-provided message
+        setError(getErrorMessage(err))
+        setIsGenerating(false)
+        return
+      }
+      
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
           setError('Invalid token. Please log in again.')
@@ -636,11 +740,13 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           </p>
         </div>
 
-        {/* Credits Card */}
-        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-        </div>
+        {/* Credits Card - Only show for STARTER/PRO users */}
+        {userPlan && userPlan.tier !== 'FREE' && (
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+          </div>
+        )}
       </div>
 
       {/* Step 1: Tool Description */}
@@ -799,23 +905,26 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
 
           {/* Extract Button */}
           <div className="flex items-start gap-4">
-            <Button
-              onClick={handleExtract}
-              disabled={isExtracting || jobInProgress || !playStoreUrl.trim() || !!eventDateError}
-              className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
-            >
-              {isExtracting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Extracting...
-                </>
-              ) : (
-                <>
-                  <Zap className="w-4 h-4 mr-2" />
-                  Extract Data (FREE)
-                </>
-              )}
-            </Button>
+            <div className="flex flex-col gap-2">
+              <Button
+                onClick={handleExtract}
+                disabled={isExtracting || jobInProgress || !playStoreUrl.trim() || !!eventDateError || (userPlan && hasReachedLimit(userPlan.entitlements, 'raw_extractions'))}
+                className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
+              >
+                {isExtracting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Extracting...
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-4 h-4 mr-2" />
+                    Extract Data (FREE)
+                  </>
+                )}
+              </Button>
+              <UsageIndicator limitKey="raw_extractions" label="Extractions used" />
+            </div>
             <div className="flex-1">
               <p className="text-sm text-gray-600">
                 Tip: Extraction is always free. AI report cost only applies when you generate the report.
@@ -949,6 +1058,8 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           reportHtml={reportHtml}
           onDownloadCSV={handleDownloadCSV}
           onGenerateReport={confirmGenerateReport}
+          error={error}
+          errorObject={errorObject}
           onDownloadPDF={reportStatus === 'full' ? handleDownloadReport : undefined}
           credits={credits}
           estimatedCredits={estimatedCredits}

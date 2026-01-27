@@ -16,6 +16,7 @@ import { PainPointMiner } from '@/pages/youtube/PainPointMiner'
 import { ContentDNAMapper } from '@/pages/youtube/ContentDNAMapper'
 import { MarketMapper } from '@/pages/googlemaps/MarketMapper'
 import { Settings } from '@/pages/Settings'
+import { PlanBilling } from '@/pages/PlanBilling'
 import { useAuth } from '@/contexts/AuthContext'
 import { hasGoogleApiKey } from '@/lib/api'
 
@@ -94,7 +95,7 @@ export function AppShell() {
     setShowApiKeyModal(false)
     localStorage.setItem('blitzresearch_api_key_reminder_seen', 'true')
     setActiveMainNav('Settings')
-    setActiveNestedNav('API Keys')
+    setActiveNestedNav('Plan & Billing')
   }
 
   const handleMainNavClick = (label: string, disabled?: boolean) => {
@@ -286,11 +287,14 @@ export function AppShell() {
 
     // Settings pages
     if (activeMainNav === 'Settings') {
+      if (activeNestedNav === 'Plan & Billing') {
+        return <PlanBilling />
+      }
       if (activeNestedNav === 'API Keys') {
         return <Settings />
       }
-      // Default to Settings if no nested nav
-      return <Settings />
+      // Default to Plan & Billing if no nested nav
+      return <PlanBilling />
     }
 
     // Default to Home page

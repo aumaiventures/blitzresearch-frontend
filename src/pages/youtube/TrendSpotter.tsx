@@ -23,6 +23,8 @@ import {
 import { ReportPreview } from '@/components/ReportPreview'
 import { trendSpotterConfig } from '@/lib/reportPreviewConfigs'
 import { generateTrendSpotterPreview, type PreviewJson } from '@/lib/previewUtils'
+import { UsageIndicator } from '@/components/UsageIndicator'
+import { hasReachedLimit, isFreeExtractionLimitReached, isFreeReportLimitReached } from '@/lib/tiers'
 
 interface NavigationContext {
   decisionText?: string
@@ -35,7 +37,7 @@ interface TrendSpotterProps {
 }
 
 export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
-  const { token, credits, setCredits, apiKeyStatus, refreshApiKeyStatus } = useAuth()
+  const { token, credits, setCredits, apiKeyStatus, refreshApiKeyStatus, userPlan } = useAuth()
   const [isExtracting, setIsExtracting] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -578,11 +580,13 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
           </p>
         </div>
 
-        {/* Credits Card */}
-        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-        </div>
+        {/* Credits Card - Only show for STARTER/PRO users */}
+        {userPlan && userPlan.tier !== 'FREE' && (
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+          </div>
+        )}
       </div>
 
       {/* Step 1: Tool Description */}
@@ -781,23 +785,29 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
 
           {/* Extract Button */}
           <div className="flex items-start gap-4">
-            <Button
-              onClick={handleExtract}
-              disabled={isExtracting || (!hasSavedKey && !youtubeApiKey.trim()) || !topic.trim()}
-              className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
-            >
-              {isExtracting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Extracting...
-                </>
-              ) : (
-                <>
-                  <Rocket className="w-4 h-4 mr-2" />
-                  Extract Data (FREE)
-                </>
+            <div className="flex flex-col gap-2">
+              <Button
+                onClick={handleExtract}
+                disabled={isExtracting || (!hasSavedKey && !youtubeApiKey.trim()) || !topic.trim() || isFreeExtractionLimitReached(userPlan)}
+                className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
+              >
+                {isExtracting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Extracting...
+                  </>
+                ) : (
+                  <>
+                    <Rocket className="w-4 h-4 mr-2" />
+                    Extract Data (FREE)
+                  </>
+                )}
+              </Button>
+              <UsageIndicator limitKey="raw_extractions" label="Extractions" />
+              {userPlan?.tier === 'FREE' && (
+                <UsageIndicator limitKey="ai_quick_reports" label="AI Reports" />
               )}
-            </Button>
+            </div>
             <div className="flex-1">
               <p className="text-sm text-gray-600">
                 Tip: Extraction is always free. AI report cost only applies when you generate the report.
@@ -907,6 +917,7 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
             </Button>
           }
           onGenerateReport={confirmGenerateReport}
+          error={error}
           onDownloadPDF={() => {
             if (reportHtml) {
               const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
@@ -928,7 +939,7 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
             return getExactCreditEstimate('QUICK', est.bucket) ?? CREDIT_TIERS.QUICK.credits
           })()}
           isGenerating={isGenerating}
-          canGenerate={extractedVideos.length > 0 && !isZeroCredits(credits) && hasEnoughCredits(credits, 'QUICK')}
+          canGenerate={extractedVideos.length > 0 && !isZeroCredits(credits) && hasEnoughCredits(credits, 'QUICK') && !isFreeReportLimitReached(userPlan)}
           toolConfig={trendSpotterConfig}
         />
       )}

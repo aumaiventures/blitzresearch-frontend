@@ -15,15 +15,18 @@ import {
   getGoogleMapsApiKey,
   getYouTubeApiKey,
   hasGoogleApiKey,
+  ApiResponseError,
   type YouTubeVideo,
   type YouTubePainPointMinerResponse
 } from '@/lib/api'
 import { ReportPreview } from '@/components/ReportPreview'
 import { painPointMinerConfig } from '@/lib/reportPreviewConfigs'
 import { generatePainPointPreview, type PreviewJson } from '@/lib/previewUtils'
+import { UsageIndicator } from '@/components/UsageIndicator'
+import { hasReachedLimit, isFreeExtractionLimitReached, isFreeReportLimitReached } from '@/lib/tiers'
 
 export function PainPointMiner() {
-  const { token, credits, setCredits, apiKeyStatus, refreshApiKeyStatus } = useAuth()
+  const { token, credits, setCredits, apiKeyStatus, refreshApiKeyStatus, userPlan } = useAuth()
   const [isExtracting, setIsExtracting] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -383,6 +386,13 @@ export function PainPointMiner() {
         setReportStatus('extracted')
       }
     } catch (err) {
+      // Handle ApiResponseError for tier enforcement errors
+      if (err instanceof ApiResponseError) {
+        // Use standardized error messages from backend
+        setError(err.message || 'Extraction failed. Please try again.')
+        return
+      }
+      
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
           setError('Invalid token. Please log in again.')
@@ -728,11 +738,13 @@ export function PainPointMiner() {
           </p>
         </div>
 
-        {/* Credits Card */}
-        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-        </div>
+        {/* Credits Card - Only show for STARTER/PRO users */}
+        {userPlan && userPlan.tier !== 'FREE' && (
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+          </div>
+        )}
       </div>
 
       {/* Step 1: Tool Description */}
@@ -1081,28 +1093,35 @@ export function PainPointMiner() {
 
           {/* Extract Button */}
           <div className="flex items-start gap-4">
-            <Button
-              onClick={handleExtract}
-              disabled={
-                isExtracting || 
-                (!hasSavedKey && !youtubeApiKey.trim()) || 
-                (selectedMode === 'topic' && !topic.trim()) ||
-                (selectedMode === 'video' && !videoUrl.trim())
-              }
-              className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
-            >
-              {isExtracting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Extracting...
-                </>
-              ) : (
-                <>
-                  <Rocket className="w-4 h-4 mr-2" />
-                  Extract Comments (FREE)
-                </>
+            <div className="flex flex-col gap-2">
+              <Button
+                onClick={handleExtract}
+                disabled={
+                  isExtracting || 
+                  (!hasSavedKey && !youtubeApiKey.trim()) || 
+                  (selectedMode === 'topic' && !topic.trim()) ||
+                  (selectedMode === 'video' && !videoUrl.trim()) ||
+                  isFreeExtractionLimitReached(userPlan)
+                }
+                className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
+              >
+                {isExtracting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Extracting...
+                  </>
+                ) : (
+                  <>
+                    <Rocket className="w-4 h-4 mr-2" />
+                    Extract Comments (FREE)
+                  </>
+                )}
+              </Button>
+              <UsageIndicator limitKey="raw_extractions" label="Extractions" />
+              {userPlan?.tier === 'FREE' && (
+                <UsageIndicator limitKey="ai_quick_reports" label="AI Reports" />
               )}
-            </Button>
+            </div>
             <div className="flex-1">
               <p className="text-sm text-gray-600">
                 Tip: Extraction is always free. AI report cost only applies when you generate the report.
@@ -1243,6 +1262,7 @@ export function PainPointMiner() {
             </Button>
           }
           onGenerateReport={confirmGenerateReport}
+          error={error}
           onDownloadPDF={() => {
             if (reportHtml) {
               const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
@@ -1263,7 +1283,7 @@ export function PainPointMiner() {
             return creditEstimate ? getExactCreditEstimate('DEEP', creditEstimate.bucket) : CREDIT_TIERS.DEEP.credits
           })()}
           isGenerating={isGenerating}
-          canGenerate={extractedComments.length > 0 && !isZeroCredits(credits) && hasEnoughCredits(credits, 'DEEP')}
+          canGenerate={extractedComments.length > 0 && !isZeroCredits(credits) && hasEnoughCredits(credits, 'DEEP') && !isFreeReportLimitReached(userPlan)}
           toolConfig={painPointMinerConfig}
         />
       )}

@@ -4,6 +4,9 @@ import { ArrowRight, Check, Smartphone, Play, MapPin, Bug, GitCompare, TrendingU
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { ProBadge } from '@/components/LockedFeature'
+import { useAuth } from '@/contexts/AuthContext'
+import { isBeforeAfterAvailable } from '@/lib/tiers'
 
 interface HomeV2IntelPreviewProps {
   onNavigate?: (mainNav: string, nestedNav?: string, context?: NavigationContext) => void
@@ -40,10 +43,14 @@ interface DecisionCard {
 
 
 export function HomeV2IntelPreview({ onNavigate }: HomeV2IntelPreviewProps): ReactElement {
+  const { userPlan } = useAuth()
   const [showGuidedSetup, setShowGuidedSetup] = useState<DecisionCard | null>(null)
   const [guidedInputs, setGuidedInputs] = useState<Record<string, string>>({})
   const [selectedIndex, setSelectedIndex] = useState<number>(-1)
   const chooserRef = useRef<HTMLDivElement>(null)
+  
+  // Check if Before-After is available
+  const beforeAfterAvailable = isBeforeAfterAvailable(userPlan)
 
   const decisionCards: DecisionCard[] = [
     {
@@ -462,6 +469,7 @@ export function HomeV2IntelPreview({ onNavigate }: HomeV2IntelPreviewProps): Rea
                     >
                       <Bug className="w-3 h-3 mr-2" />
                       <span className="text-white">Before–After Analysis</span>
+                      {!beforeAfterAvailable && <ProBadge className="ml-auto" />}
                     </Button>
                     <Button
                       onClick={() => onNavigate?.('Play Store', 'App Comparator')}

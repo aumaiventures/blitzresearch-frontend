@@ -21,6 +21,8 @@ import {
 import { ReportPreview } from '@/components/ReportPreview'
 import { marketMapperConfig } from '@/lib/reportPreviewConfigs'
 import { generateMarketMapperPreview, type PreviewJson } from '@/lib/previewUtils'
+import { UsageIndicator } from '@/components/UsageIndicator'
+import { hasReachedLimit, isFreeExtractionLimitReached, isFreeReportLimitReached } from '@/lib/tiers'
 
 import { GoogleMapsAnalytics } from '@/components/GoogleMapsAnalytics'
 
@@ -46,7 +48,7 @@ declare global {
 }
 
 export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
-  const { token, credits, setCredits, apiKeyStatus, refreshApiKeyStatus } = useAuth()
+  const { token, credits, setCredits, apiKeyStatus, refreshApiKeyStatus, userPlan } = useAuth()
   const [mapView, setMapView] = useState<MapView>('places')
   const [heatMode, setHeatMode] = useState<HeatMode>('supply')
   const [isExtracting, setIsExtracting] = useState(false)
@@ -516,7 +518,14 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
   const isLargeDataset = creditEstimate?.bucket === 'LARGE'
   const isDatasetExceeded = creditEstimate?.bucket === 'EXCEEDED'
   
-  const canGenerateReport = extractedData && hasEnoughCredits(credits, 'DEEP', isLargeDataset) && !isZeroCredits(credits)
+  // For FREE tier: check if AI report limit is reached
+  const freeExtractionLimitReached = isFreeExtractionLimitReached(userPlan)
+  const freeReportLimitReached = isFreeReportLimitReached(userPlan)
+  
+  const canGenerateReport = extractedData && 
+    hasEnoughCredits(credits, 'DEEP', isLargeDataset) && 
+    !isZeroCredits(credits) &&
+    !freeReportLimitReached
 
   return (
     <div className="max-w-[980px] mx-auto space-y-8">
@@ -536,10 +545,13 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
             Map what exists in a market — across categories, brands, and neighborhoods.
           </p>
         </div>
-        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-        </div>
+        {/* Credits Card - Only show for STARTER/PRO users */}
+        {userPlan && userPlan.tier !== 'FREE' && (
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+          </div>
+        )}
       </div>
 
       {/* Step 1: API Key - Only show if no saved key */}
@@ -865,30 +877,40 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
             if (isExtracting) reasons.push('Currently extracting')
             if (isSavingKey) reasons.push('Saving API key...')
             
+            if (freeExtractionLimitReached) {
+              reasons.push('Extraction limit reached')
+            }
+            
             return (
               <>
-                <Button
-                  onClick={handleExtract}
-                  disabled={isDisabled}
-                  className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isSavingKey ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Saving API key...
-                    </>
-                  ) : isExtracting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Extracting...
-                    </>
-                  ) : (
-                    <>
-                      <Rocket className="w-4 h-4 mr-2" />
-                      Extract Places for free
-                    </>
+                <div className="flex flex-col gap-2">
+                  <Button
+                    onClick={handleExtract}
+                    disabled={isDisabled || freeExtractionLimitReached}
+                    className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isSavingKey ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Saving API key...
+                      </>
+                    ) : isExtracting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Extracting...
+                      </>
+                    ) : (
+                      <>
+                        <Rocket className="w-4 h-4 mr-2" />
+                        Extract Places for free
+                      </>
+                    )}
+                  </Button>
+                  <UsageIndicator limitKey="raw_extractions" label="Extractions" />
+                  {userPlan?.tier === 'FREE' && (
+                    <UsageIndicator limitKey="ai_quick_reports" label="AI Reports" />
                   )}
-                </Button>
+                </div>
                 {isDisabled && !isExtracting && (
                   <p className="text-xs text-gray-500 mt-2">
                     Button disabled: {reasons.join(', ')}
@@ -909,6 +931,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
           reportHtml={reportHtml}
           onDownloadCSV={handleDownloadCSV}
           onGenerateReport={confirmGenerateReport}
+          error={error}
           onDownloadPDF={() => {
             if (reportHtml) {
               const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
@@ -929,7 +952,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
             return creditEstimate ? getExactCreditEstimate('DEEP', creditEstimate.bucket) : CREDIT_TIERS.DEEP.credits
           })()}
           isGenerating={isGenerating}
-          canGenerate={canGenerateReport && !isZeroCredits(credits)}
+          canGenerate={canGenerateReport && !isZeroCredits(credits) && !freeReportLimitReached}
           toolConfig={marketMapperConfig}
         />
       )}

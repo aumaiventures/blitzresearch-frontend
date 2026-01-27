@@ -15,6 +15,8 @@ import {
 import { ReportPreview } from '@/components/ReportPreview'
 import { appComparatorConfig } from '@/lib/reportPreviewConfigs'
 import { generateAppComparatorPreview, type PreviewJson } from '@/lib/previewUtils'
+import { UsageIndicator } from '@/components/UsageIndicator'
+import { hasReachedLimit, isFreeExtractionLimitReached, isFreeReportLimitReached } from '@/lib/tiers'
 
 interface NavigationContext {
   decisionText?: string
@@ -38,7 +40,7 @@ interface ExtractedAppData {
 }
 
 export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
-  const { token, credits, setCredits } = useAuth()
+  const { token, credits, setCredits, userPlan } = useAuth()
   const [selectedMode, setSelectedMode] = useState<string>('2-App')
   const [isExtracting, setIsExtracting] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
@@ -112,7 +114,14 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
   // App Comparator is always DEEP (20 credits base, 30 if large dataset)
   // For comparison, we don't know exact count before generation, so check for at least base cost
   // User can still generate if they have base credits; backend will handle large dataset surcharge
-  const canGenerateReport = extractedApps.length > 0 && credits >= CREDIT_TIERS.DEEP.credits && !isZeroCredits(credits)
+  // For FREE tier: check if AI report limit is reached
+  const freeExtractionLimitReached = isFreeExtractionLimitReached(userPlan)
+  const freeReportLimitReached = isFreeReportLimitReached(userPlan)
+  
+  const canGenerateReport = extractedApps.length > 0 && 
+    credits >= CREDIT_TIERS.DEEP.credits && 
+    !isZeroCredits(credits) &&
+    !freeReportLimitReached
   
   const getCreditsNeeded = (): string => {
     // Show range since we don't know exact count before generation
@@ -407,11 +416,13 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
           </p>
         </div>
 
-        {/* Credits Card */}
-        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-        </div>
+        {/* Credits Card - Only show for STARTER/PRO users */}
+        {userPlan && userPlan.tier !== 'FREE' && (
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+          </div>
+        )}
       </div>
 
       {/* Step 1: Tool Description */}
@@ -606,23 +617,26 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
               </div>
             )}
 
-            <Button
-              onClick={handleExtract}
-              className="w-full bg-gradient-to-r from-blue-500 via-cyan-500 to-emerald-500 hover:from-blue-600 hover:via-cyan-600 hover:to-emerald-600 text-white font-medium py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all"
-              disabled={isExtracting}
-            >
-              {isExtracting ? (
-                <span className="flex items-center">
-                  <Loader2 className="animate-spin mr-2" />
-                  Extracting reviews...
-                </span>
-              ) : (
-                <>
-                  <Rocket className="w-4 h-4 mr-2" fill="currentColor" />
-                  Extract Data (FREE)
-                </>
-              )}
-            </Button>
+            <div className="space-y-2">
+              <Button
+                onClick={handleExtract}
+                className="w-full bg-gradient-to-r from-blue-500 via-cyan-500 to-emerald-500 hover:from-blue-600 hover:via-cyan-600 hover:to-emerald-600 text-white font-medium py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all"
+                disabled={isExtracting || (userPlan && hasReachedLimit(userPlan.entitlements, 'raw_extractions'))}
+              >
+                {isExtracting ? (
+                  <span className="flex items-center">
+                    <Loader2 className="animate-spin mr-2" />
+                    Extracting reviews...
+                  </span>
+                ) : (
+                  <>
+                    <Rocket className="w-4 h-4 mr-2" fill="currentColor" />
+                    Extract Data (FREE)
+                  </>
+                )}
+              </Button>
+              <UsageIndicator limitKey="raw_extractions" label="Extractions used" />
+            </div>
           </div>
         </div>
       </div>
@@ -706,6 +720,7 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
           reportHtml={reportHtml}
           onDownloadCSV={handleDownloadCSV}
           onGenerateReport={confirmGenerateReport}
+          error={error}
           onDownloadPDF={reportStatus === 'full' ? handleDownloadReport : undefined}
           credits={credits}
           estimatedCredits={null} // App Comparator shows range, not exact estimate

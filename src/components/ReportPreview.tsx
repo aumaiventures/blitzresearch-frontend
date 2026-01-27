@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Lock, ChevronDown, ChevronUp, Download, Rocket, Loader2, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { ReportType, DataSizeBucket } from '@/lib/credits'
 import { CREDIT_TIERS } from '@/lib/credits'
+import { useAuth } from '@/contexts/AuthContext'
+import { getUserFriendlyError } from '@/lib/errorHandling'
 
 interface PreviewJson {
   count: number
@@ -31,7 +33,7 @@ interface ReportPreviewProps {
   onDownloadCSV: () => void
   downloadCsvLabel?: string
   extraCsvActions?: React.ReactNode
-  onGenerateReport: () => void
+  onGenerateReport: () => void | Promise<void>
   onDownloadPDF?: () => void
   
   // Credits
@@ -39,6 +41,10 @@ interface ReportPreviewProps {
   estimatedCredits: number | null
   isGenerating: boolean
   canGenerate: boolean
+  
+  // Errors
+  error?: string | null // Error message to show in modal (legacy string format)
+  errorObject?: any // Original error object for structured error display (preferred)
   
   // Warnings
   isLargeDataset?: boolean
@@ -74,11 +80,24 @@ export function ReportPreview({
   estimatedCredits,
   isGenerating,
   canGenerate,
+  error: propError = null,
+  errorObject = null,
   isLargeDataset = false,
   isDatasetExceeded = false,
   toolConfig,
   previewContext,
 }: ReportPreviewProps) {
+  const { userPlan } = useAuth()
+  const isFreeTier = userPlan?.tier === 'FREE'
+  
+  // Get structured error if errorObject is provided, otherwise parse from string
+  // Pass user tier to help determine correct error message
+  const structuredError = errorObject 
+    ? getUserFriendlyError(errorObject, userPlan?.tier)
+    : propError 
+      ? getUserFriendlyError({ message: propError }, userPlan?.tier)
+      : null
+  
   // Safety: never execute scripts from report HTML in an iframe
   const safeReportHtml = reportHtml
     ? reportHtml.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
@@ -91,6 +110,16 @@ export function ReportPreview({
     )
   )
   const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [showErrorModal, setShowErrorModal] = useState(false)
+
+  // Show error modal when error prop changes
+  useEffect(() => {
+    if (propError) {
+      setShowErrorModal(true)
+    } else {
+      setShowErrorModal(false)
+    }
+  }, [propError])
 
   const toggleSection = (sectionId: string) => {
     const newExpanded = new Set(expandedSections)
@@ -106,9 +135,17 @@ export function ReportPreview({
     setShowConfirmModal(true)
   }
 
-  const confirmGenerate = () => {
+  const confirmGenerate = async () => {
     setShowConfirmModal(false)
-    onGenerateReport()
+    
+    try {
+      // Call the parent's generate function
+      await Promise.resolve(onGenerateReport())
+    } catch (err: any) {
+      // Error will be caught by parent and passed as prop
+      // This catch is just for safety
+      console.error('Error in confirmGenerate:', err)
+    }
   }
 
   const isLocked = reportStatus !== 'full'
@@ -185,25 +222,30 @@ export function ReportPreview({
               {extraCsvActions}
             </div>
             <div className="flex items-center gap-4">
-              <div className="text-sm text-gray-600">
-                <span className="font-semibold text-blue-600">{credits}</span> credits
-              </div>
-              {insufficientCredits && (
-                <div className="text-xs text-red-600">
-                  {isZero
-                    ? `You have 0 credits (need ${creditsNeeded})`
-                    : `Not enough credits (need ${creditsNeeded}, you have ${credits})`}
-                </div>
-              )}
-              {showTopUpHint && (
-                <a
-                  href="https://example.com/add-credits"
-                  className="text-xs text-blue-600 hover:underline"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Add credits
-                </a>
+              {/* Only show credits for STARTER/PRO users */}
+              {!isFreeTier && (
+                <>
+                  <div className="text-sm text-gray-600">
+                    <span className="font-semibold text-blue-600">{credits}</span> credits
+                  </div>
+                  {insufficientCredits && (
+                    <div className="text-xs text-red-600">
+                      {isZero
+                        ? `You have 0 credits (need ${creditsNeeded})`
+                        : `Not enough credits (need ${creditsNeeded}, you have ${credits})`}
+                    </div>
+                  )}
+                  {showTopUpHint && (
+                    <a
+                      href="https://example.com/add-credits"
+                      className="text-xs text-blue-600 hover:underline"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Add credits
+                    </a>
+                  )}
+                </>
               )}
               <Button
                 onClick={handleGenerateClick}
@@ -338,20 +380,22 @@ export function ReportPreview({
                   <div>Report will use a random sample.</div>
                 </div>
               )}
-              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-600">Current credits:</span>
-                  <span className="font-semibold text-gray-900">{credits}</span>
+              {!isFreeTier && (
+                <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-600">Current credits:</span>
+                    <span className="font-semibold text-gray-900">{credits}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-600">Credits for this report:</span>
+                    <span className="font-semibold text-red-600">{creditsNeeded}</span>
+                  </div>
+                  <div className="flex justify-between items-center pt-2 border-t border-gray-300">
+                    <span className="text-sm font-medium text-gray-900">Credits after generation:</span>
+                    <span className="font-bold text-blue-600">{Math.max(0, credits - creditsNeeded)}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-600">Credits for this report:</span>
-                  <span className="font-semibold text-red-600">{creditsNeeded}</span>
-                </div>
-                <div className="flex justify-between items-center pt-2 border-t border-gray-300">
-                  <span className="text-sm font-medium text-gray-900">Credits after generation:</span>
-                  <span className="font-bold text-blue-600">{Math.max(0, credits - creditsNeeded)}</span>
-                </div>
-              </div>
+              )}
             </div>
             <div className="flex gap-3">
               <Button
@@ -375,6 +419,56 @@ export function ReportPreview({
                   'Confirm & Generate'
                 )}
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Error Modal */}
+      {showErrorModal && structuredError && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full shadow-xl">
+            <div className="flex items-start gap-4 mb-4">
+              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+                <span className="text-red-600 text-xl">⚠️</span>
+              </div>
+              <div className="flex-1">
+                <h3 className="text-xl font-bold text-black mb-2">{structuredError.title}</h3>
+                <p className="text-sm text-gray-600 whitespace-pre-wrap">{structuredError.message}</p>
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <Button
+                onClick={() => {
+                  setShowErrorModal(false)
+                }}
+                className="flex-1 bg-gray-600 hover:bg-gray-700 text-white"
+              >
+                {structuredError.cta?.action === 'close' ? 'Close' : 'Close'}
+              </Button>
+              {structuredError.cta && structuredError.cta.action !== 'close' && (
+                <Button
+                  onClick={() => {
+                    setShowErrorModal(false)
+                    if (structuredError.cta?.action === 'upgrade') {
+                      // Navigate to plan & billing or upgrade page
+                      window.location.href = '/settings?tab=plan-billing'
+                    } else if (structuredError.cta?.action === 'upgrade_landing') {
+                      // Navigate to landing page pricing section
+                      window.open('https://blitzresearch.netlify.app/landingpage.html#pricing', '_blank')
+                    } else if (structuredError.cta?.action === 'buy_credits') {
+                      // Navigate to credits purchase page
+                      window.open('https://example.com/add-credits', '_blank')
+                    } else if (structuredError.cta?.action === 'retry') {
+                      // Retry the operation
+                      onGenerateReport()
+                    }
+                  }}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  {structuredError.cta?.label || 'Retry'}
+                </Button>
+              )}
             </div>
           </div>
         </div>
