@@ -253,7 +253,7 @@ export function Sidebar({ activeMainNav, activeNestedNav, onMainNavClick, onNest
                 "w-5 h-5",
                 activeMainNav === 'Settings' ? "text-blue-400" : "text-gray-300 group-hover:text-white"
               )} />
-            </div>
+      </div>
             <span className="flex-1 text-left">Settings</span>
           </button>
 
@@ -265,7 +265,7 @@ export function Sidebar({ activeMainNav, activeNestedNav, onMainNavClick, onNest
                 const Icon = item.icon
                 const isSubActive = activeNestedNav === item.label
                 return (
-                  <button
+        <button 
                     key={item.label}
                     onClick={() => handleNestedNavClick(item.label, item.disabled, 'Settings')}
                     className={cn(
@@ -282,7 +282,7 @@ export function Sidebar({ activeMainNav, activeNestedNav, onMainNavClick, onNest
                       )} />
                     </div>
                     <span className="flex-1 text-left font-normal">{item.label}</span>
-                  </button>
+        </button>
                 )
               })}
             </div>

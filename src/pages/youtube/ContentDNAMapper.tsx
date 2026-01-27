@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Dna, Download, Rocket, CheckCircle, Loader2, Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn, markdownToHtmlDocument } from '@/lib/utils'
 import { marked } from 'marked'
 import { useAuth } from '@/contexts/AuthContext'
 import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, ReportType, estimateCredits, getExactCreditEstimate, formatCreditsUsed, DataSizeBucket } from '@/lib/credits'
@@ -62,14 +62,14 @@ export function ContentDNAMapper() {
   const [extractionStats, setExtractionStats] = useState<{
     videos_fetched: number
     shorts_included: boolean
+    shorts_count?: number
     comments_fetched: number
   } | null>(null)
   
   // Report preview state
   const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
   const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
-  const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary']))
+  // ReportPreview manages its own confirmation modal + accordion state
   
   // Step 6: Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -163,6 +163,17 @@ export function ContentDNAMapper() {
     console.log('✅ [Content DNA Mapper] Validation passed, starting extraction...')
     setError(null)
     setIsExtracting(true)
+    
+    // Clear old data when starting a new extraction
+    setExtractedVideos([])
+    setExtractedComments([])
+    setExtractionStats(null)
+    setChannelInfo(null)
+    setPreviewJson(null)
+    setReportStatus('extracted')
+    setReportHtml(null)
+    setReportResponse(null)
+    setCreditBreakdown(null)
 
     try {
       // Save key if user provided a new one and wants to save it
@@ -196,31 +207,77 @@ export function ContentDNAMapper() {
         videos: response.videos_data?.length || 0,
         comments: response.comments_data?.length || 0,
         channel: response.channel_info?.channel_name,
+        responseKeys: Object.keys(response),
+        hasVideosData: !!response.videos_data,
+        hasCsvData: !!(response as any).csv_data,
+        videosDataLength: response.videos_data?.length,
+        csvDataLength: (response as any).csv_data?.length,
         fullResponse: response
       })
       
-      // Handle different response structures
-      const videos = response.videos_data || (response as any).csv_data || []
-      const comments = response.comments_data || []
+      // Handle different response structures - check multiple possible fields
+      const videos = response.videos_data 
+        || (response as any).videos 
+        || (response as any).csv_data 
+        || (response as any).videos_csv_data
+        || []
+      
+      console.log('🔍 [Content DNA Mapper] Videos extracted:', {
+        videosArrayLength: videos.length,
+        firstVideo: videos[0],
+        videosSource: response.videos_data ? 'videos_data' : (response as any).csv_data ? 'csv_data' : (response as any).videos ? 'videos' : 'none'
+      })
+      const comments = response.comments_data || response.comments_csv_data || []
       const channelInfo = response.channel_info || null
+      
+      // Count shorts from videos (videos with duration <= 60 seconds or isShort flag)
+      const shortsCount = videos.filter((v: any) => {
+        const duration = v?.Duration || v?.duration || v?.video_duration || 0
+        const isShort = v?.isShort || v?.is_short || v?.Is_Short || false
+        return isShort || (typeof duration === 'number' && duration > 0 && duration <= 60)
+      }).length
+      
       const stats = response.stats || {
         videos_fetched: videos.length,
         shorts_included: includeShorts,
-        comments_fetched: comments.length
+        shorts_count: shortsCount,
+        comments_fetched: comments.length || (response.stats?.comments_fetched || 0)
       }
+      
+      // If stats has comments_fetched but comments array is empty, try to get comments from other fields
+      const actualComments = comments.length > 0 
+        ? comments 
+        : (response.stats?.comments_fetched > 0 && (response as any).comments) 
+          ? (response as any).comments 
+          : []
       
       console.log('✅ [Content DNA Mapper] Setting state:', {
         videosCount: videos.length,
-        commentsCount: comments.length,
+        commentsCount: actualComments.length,
+        commentsFetched: stats.comments_fetched,
+        shortsCount: shortsCount,
         hasChannelInfo: !!channelInfo,
         hasStats: !!stats,
-        stats: stats
+        stats: stats,
+        responseKeys: Object.keys(response),
+        videosArray: videos.slice(0, 2) // First 2 videos for debugging
       })
       
       setChannelInfo(channelInfo)
       setExtractedVideos(videos)
-      setExtractedComments(comments)
-      setExtractionStats(stats)
+      setExtractedComments(actualComments)
+      setExtractionStats({
+        ...stats,
+        shorts_count: shortsCount
+      })
+      
+      // Verify state was set correctly
+      setTimeout(() => {
+        console.log('🔍 [Content DNA Mapper] State after setting:', {
+          extractedVideosLength: videos.length,
+          extractionStatsVideosFetched: stats.videos_fetched
+        })
+      }, 100)
       
       // Generate preview
       const preview = generateContentDNAPreview(videos)
@@ -254,11 +311,6 @@ export function ContentDNAMapper() {
     }
   }
 
-  const handleGenerateReport = () => {
-    if (!token || !extractionStats) return
-    setShowConfirmModal(true)
-  }
-
   const confirmGenerateReport = async () => {
     console.log('🧬 [Content DNA Mapper] Generate Report clicked')
     console.log('🧬 [Content DNA Mapper] State:', {
@@ -272,28 +324,24 @@ export function ContentDNAMapper() {
     if (!token) {
       console.error('❌ [Content DNA Mapper] No token')
       setError('Please log in first')
-      setShowConfirmModal(false)
       return
     }
 
     if (!extractionStats) {
       console.error('❌ [Content DNA Mapper] No extraction stats')
       setError('Please extract data first.')
-      setShowConfirmModal(false)
       return
     }
 
     if (!hasEnoughCredits(credits, getReportType())) {
       console.error('❌ [Content DNA Mapper] Insufficient credits')
       setError(`Insufficient credits. Need ${getCreditsNeeded()} credits (you have ${credits}).`)
-      setShowConfirmModal(false)
       return
     }
 
     console.log('✅ [Content DNA Mapper] Validation passed, generating report...')
     setError(null)
     setIsGenerating(true)
-    setShowConfirmModal(false)
 
     // Use saved key if available, otherwise use user-entered key
     const apiKeyToUse = hasSavedKey ? fullApiKeyForUse : youtubeApiKey.trim()
@@ -320,7 +368,21 @@ export function ContentDNAMapper() {
       })
       
       setReportResponse(response)
-      setReportHtml(response.report)
+      const html = markdownToHtmlDocument(
+        response.report,
+        `BlitzResearch YouTube Content DNA Report`,
+        {
+          badgeTitle: '🧬 YOUTUBE CONTENT DNA REPORT',
+          rows: [
+            { label: 'Channel', value: channelUrl.trim() || '—' },
+            { label: 'Videos Analyzed', value: String(response.stats?.videos_analyzed ?? extractionStats?.videos_fetched ?? extractedVideos.length) },
+            { label: 'Comments', value: includeComments ? String((response.stats?.comments_analyzed ?? extractionStats?.comments_fetched ?? 0).toLocaleString()) : 'Not included' },
+            { label: 'Report Type', value: includeComments ? 'DEEP' : 'STANDARD' },
+          ],
+          footerText: 'Professional creator strategy report generated using BlitzResearch',
+        }
+      )
+      setReportHtml(html)
       setCredits(response.credits_remaining)
       setReportStatus('full')
     } catch (err) {
@@ -345,7 +407,9 @@ export function ContentDNAMapper() {
     console.log('📥 [Content DNA Mapper] State:', {
       hasExtractionStats: !!extractionStats,
       videosCount: (extractedVideos || []).length,
-      extractedVideos: extractedVideos
+      videosFetched: extractionStats?.videos_fetched,
+      extractedVideos: extractedVideos,
+      extractedVideosLength: extractedVideos?.length
     })
 
     if (!extractionStats) {
@@ -353,11 +417,21 @@ export function ContentDNAMapper() {
       setError('Please extract data first.')
       return
     }
+    
     const videosToDownload = extractedVideos || []
     if (videosToDownload.length === 0) {
-      console.error('❌ [Content DNA Mapper] No videos to download')
-      console.error('❌ [Content DNA Mapper] extractionStats:', extractionStats)
-      setError('No videos available to download. The extraction returned 0 videos.')
+      // Check if videos were fetched but not in array (similar to comments issue)
+      if (extractionStats.videos_fetched > 0) {
+        console.error('❌ [Content DNA Mapper] Videos fetched but not in array', {
+          videosFetched: extractionStats.videos_fetched,
+          extractedVideosLength: extractedVideos?.length
+        })
+        setError(`Videos were fetched (${extractionStats.videos_fetched}) but are not available for download. Please try extracting again or contact support.`)
+      } else {
+        console.error('❌ [Content DNA Mapper] No videos to download')
+        console.error('❌ [Content DNA Mapper] extractionStats:', extractionStats)
+        setError('No videos available to download. The extraction returned 0 videos.')
+      }
       return
     }
 
@@ -443,8 +517,12 @@ export function ContentDNAMapper() {
         Comment_Text: comment.Comment_Text,
         Likes: comment.Likes,
         Video_Title: comment.Video_Title,
-        Video_URL: `https://youtube.com/watch?v=${comment.Video_ID}`,
+        Video_URL: comment.Video_URL || `https://youtube.com/watch?v=${comment.Video_ID}`,
       }))
+    } else if (extractionStats && extractionStats.comments_fetched > 0) {
+      // Comments were fetched but not in extractedComments array - backend might not return them in free extraction
+      setError(`Comments were fetched (${extractionStats.comments_fetched}) but are not available for download until you generate the full report. Please generate the report first to download comments CSV.`)
+      return
     } else {
       setError('No comments available to download. Please extract data with comments enabled first.')
       return
@@ -553,7 +631,28 @@ export function ContentDNAMapper() {
 
   // Get preview data (first 10 rows)
   const previewVideos = (extractedVideos || []).slice(0, 10)
+  // Show comments preview if we have comments OR if stats say comments were fetched
+  const extractedCommentsCount = (extractedComments || []).length
+  const commentsFetchedCount = extractionStats?.comments_fetched || 0
+  const hasComments = extractedCommentsCount > 0 || commentsFetchedCount > 0
   const previewComments = (extractedComments || []).slice(0, 10)
+  
+  // If we have stats saying comments were fetched but no comments array, show a message
+  const commentsNotInPreview = commentsFetchedCount > 0 && extractedCommentsCount === 0
+  
+  // Debug logging
+  if (hasComments) {
+    console.log('🔍 [Content DNA] Comments state:', {
+      extractedCommentsCount,
+      commentsFetchedCount,
+      hasComments,
+      commentsNotInPreview,
+      previewCommentsLength: previewComments.length,
+      firstComment: previewComments[0],
+      firstCommentKeys: previewComments[0] ? Object.keys(previewComments[0]) : [],
+      extractedCommentsSample: (extractedComments || []).slice(0, 2)
+    })
+  }
 
   const canGenerateReport = extractionStats && hasEnoughCredits(credits, getReportType()) && !isZeroCredits(credits)
 
@@ -912,7 +1011,14 @@ export function ContentDNAMapper() {
               </div>
               <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
                 <div className="text-sm text-gray-600 mb-1">Shorts Included</div>
-                <div className="text-2xl font-bold text-black">{extractionStats.shorts_included ? 'Yes' : 'No'}</div>
+                <div className="text-2xl font-bold text-black">
+                  {extractionStats.shorts_count !== undefined 
+                    ? extractionStats.shorts_count 
+                    : extractionStats.shorts_included ? 'Yes' : 'No'}
+                </div>
+                {extractionStats.shorts_count !== undefined && (
+                  <div className="text-xs text-gray-500">shorts found</div>
+                )}
               </div>
               <div className="bg-gray-100 rounded-lg p-4 border border-gray-300">
                 <div className="text-sm text-gray-600 mb-1">Comments Fetched</div>
@@ -949,47 +1055,78 @@ export function ContentDNAMapper() {
                       </tr>
                     </thead>
                     <tbody>
-                      {previewVideos.map((video, idx) => (
-                        <tr key={idx} className="border-b border-gray-200">
-                          <td className="px-4 py-3 text-sm text-gray-700 max-w-xs truncate">{video.Video_Title}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{video.Views.toLocaleString()}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{video.Likes.toLocaleString()}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{video.Is_Short ? 'Yes' : 'No'}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{video.Published_Date}</td>
-                        </tr>
-                      ))}
+                      {previewVideos.map((video, idx) => {
+                        // Handle different field name variations
+                        const views = video.Views || video.views || video.view_count || 0
+                        const likes = video.Likes || video.likes || video.like_count || 0
+                        const title = video.Video_Title || video.Title || video.title || video.video_title || 'N/A'
+                        const isShort = video.Is_Short || video.is_short || video.IsShort || false
+                        const publishedDate = video.Published_Date || video.published_date || video.Published || video.published || 'N/A'
+                        
+                        return (
+                          <tr key={idx} className="border-b border-gray-200">
+                            <td className="px-4 py-3 text-sm text-gray-700 max-w-xs truncate">{title}</td>
+                            <td className="px-4 py-3 text-sm text-gray-700">{typeof views === 'number' ? views.toLocaleString() : views || '0'}</td>
+                            <td className="px-4 py-3 text-sm text-gray-700">{typeof likes === 'number' ? likes.toLocaleString() : likes || '0'}</td>
+                            <td className="px-4 py-3 text-sm text-gray-700">{isShort ? 'Yes' : 'No'}</td>
+                            <td className="px-4 py-3 text-sm text-gray-700">{publishedDate}</td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
               </div>
             )}
 
-            {/* Comments Preview Table (only if comments enabled) */}
-            {(extractedComments || []).length > 0 && (
+            {/* Comments Preview Table (only if comments enabled and available) */}
+            {hasComments && (
               <div className="bg-white rounded-lg border border-gray-300 overflow-hidden">
                 <div className="p-4 border-b border-gray-300 bg-gray-50">
-                  <h3 className="font-semibold text-black">Comments Preview (first 10 rows)</h3>
+                  <h3 className="font-semibold text-black">Comments Preview</h3>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-300">
-                      <tr>
-                        <th className="px-4 py-3 text-left text-sm font-semibold text-black">Comment</th>
-                        <th className="px-4 py-3 text-left text-sm font-semibold text-black">Likes</th>
-                        <th className="px-4 py-3 text-left text-sm font-semibold text-black">Video</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {previewComments.map((comment, idx) => (
-                        <tr key={idx} className="border-b border-gray-200">
-                          <td className="px-4 py-3 text-sm text-gray-700 max-w-md truncate">{comment.Comment_Text}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{comment.Likes}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700 max-w-xs truncate">{comment.Video_Title}</td>
+                {commentsNotInPreview ? (
+                  <div className="p-4 text-center text-gray-600">
+                    <p className="text-sm font-medium">
+                      {extractionStats.comments_fetched.toLocaleString()} comments were extracted
+                    </p>
+                    <p className="text-xs text-gray-500 mt-2">
+                      Comments are not shown in the free preview. Generate the full report to view and download all {extractionStats.comments_fetched.toLocaleString()} comments.
+                    </p>
+                  </div>
+                ) : previewComments.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead className="bg-gray-50 border-b border-gray-300">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-sm font-semibold text-black">Comment</th>
+                          <th className="px-4 py-3 text-left text-sm font-semibold text-black">Likes</th>
+                          <th className="px-4 py-3 text-left text-sm font-semibold text-black">Video</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {previewComments.map((comment, idx) => {
+                          // Handle different field name variations
+                          const commentText = comment.Comment_Text || comment.comment_text || comment.Comment || comment.comment || comment.text || comment.Text || 'N/A'
+                          const likes = comment.Likes || comment.likes || comment.like_count || comment.Like_Count || 0
+                          const videoTitle = comment.Video_Title || comment.video_title || comment.Video || comment.video || comment.title || comment.Title || 'N/A'
+                          
+                          return (
+                            <tr key={idx} className="border-b border-gray-200">
+                              <td className="px-4 py-3 text-sm text-gray-700 max-w-md truncate">{commentText}</td>
+                              <td className="px-4 py-3 text-sm text-gray-700">{typeof likes === 'number' ? likes.toLocaleString() : likes || '0'}</td>
+                              <td className="px-4 py-3 text-sm text-gray-700 max-w-xs truncate">{videoTitle}</td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="p-4 text-center text-gray-500">
+                    <p className="text-sm">No comments preview available</p>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1003,13 +1140,22 @@ export function ContentDNAMapper() {
           previewJson={previewJson}
           reportStatus={reportStatus}
           reportHtml={reportHtml}
-          onDownloadCSV={() => {
-            handleDownloadVideosCSV()
-            if (includeComments && extractedComments.length > 0) {
-              handleDownloadCommentsCSV()
-            }
-          }}
-          onGenerateReport={handleGenerateReport}
+          onDownloadCSV={handleDownloadVideosCSV}
+          downloadCsvLabel="Download videos CSV"
+          extraCsvActions={
+            includeComments && (extractedComments.length > 0 || (extractionStats?.comments_fetched || 0) > 0) ? (
+              <Button
+                onClick={handleDownloadCommentsCSV}
+                size="sm"
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+                disabled={extractedComments.length === 0 && (extractionStats?.comments_fetched || 0) === 0}
+              >
+                <Download className="w-4 h-4 mr-2" />
+                Download comments CSV
+              </Button>
+            ) : null
+          }
+          onGenerateReport={confirmGenerateReport}
           onDownloadPDF={() => {
             if (reportHtml) {
               const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
@@ -1028,19 +1174,6 @@ export function ContentDNAMapper() {
           isGenerating={isGenerating}
           canGenerate={canGenerateReport}
           toolConfig={contentDNAConfig}
-          showConfirmModal={showConfirmModal}
-          onConfirmGenerate={confirmGenerateReport}
-          onCancelGenerate={() => setShowConfirmModal(false)}
-          expandedSections={expandedSections}
-          onToggleSection={(sectionId) => {
-            const newExpanded = new Set(expandedSections)
-            if (newExpanded.has(sectionId)) {
-              newExpanded.delete(sectionId)
-            } else {
-              newExpanded.add(sectionId)
-            }
-            setExpandedSections(newExpanded)
-          }}
         />
       )}
 
@@ -1206,7 +1339,7 @@ export function ContentDNAMapper() {
                         e.stopPropagation()
                         if (canGenerateReport && !isGenerating) {
                           setSelectedOutputMode('AI')
-                          handleGenerateReport()
+                          confirmGenerateReport()
                         }
                       }}
                       disabled={!canGenerateReport || isGenerating || isZeroCredits(credits)}
@@ -1298,8 +1431,11 @@ export function ContentDNAMapper() {
                       </div>
                     )}
                     {isZeroCredits(credits) && (
-                      <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                        Top up credits
+                      <Button
+                        onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                        className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                      >
+                        Add credits
                       </Button>
                     )}
                     {isLowCredits(credits) && !isZeroCredits(credits) && (() => {
@@ -1312,8 +1448,11 @@ export function ContentDNAMapper() {
                       })() : null
                       return hasEnoughCredits(credits, getReportType(), creditEst?.bucket === 'LARGE')
                     })() && (
-                      <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                        Top up credits
+                      <Button
+                        onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                        className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                      >
+                        Add credits
                       </Button>
                     )}
                     {/* Credits Used - only after generation */}

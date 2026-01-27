@@ -19,6 +19,87 @@ export interface RatingDistribution {
   '5': number
 }
 
+export interface ReportHeaderOptions {
+  analysisMode?: 'bug_hunter' | 'health_check' | 'before_after' | 'diy'
+  // Before–After specific
+  beforeReviewsCount?: number
+  afterReviewsCount?: number
+  sampleTotal?: number
+  eventDate?: string
+  windowSize?: number
+}
+
+export interface SimpleHtmlHeaderOptions {
+  badgeTitle: string
+  rows: Array<{ label: string; value: string }>
+  footerText?: string
+}
+
+/**
+ * Generic markdown -> styled HTML document wrapper (for YouTube / Maps / non-PlayStore tools).
+ * If content is already HTML, returns as-is.
+ */
+export function markdownToHtmlDocument(
+  markdownContent: string,
+  title: string,
+  header?: SimpleHtmlHeaderOptions
+): string {
+  const isAlreadyHtml = markdownContent.trim().startsWith('<!DOCTYPE') || markdownContent.trim().startsWith('<html')
+  const htmlContent = isAlreadyHtml
+    ? markdownContent
+    : (marked.parse(markdownContent, { breaks: true, gfm: true }) as string)
+
+  if (isAlreadyHtml) return htmlContent
+
+  const generatedDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+  const headerHtml = header
+    ? `
+      <div style="background: #f8f9fa; border: 2px solid #3498db; border-radius: 8px; padding: 20px; margin-bottom: 30px; text-align: center;">
+        <h3 style="margin: 0 0 15px 0; color: #2c3e50; border: none;">${header.badgeTitle}</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 15px; text-align: left;">
+          ${header.rows.map(r => `<div><strong>${r.label}:</strong> ${r.value}</div>`).join('')}
+          <div><strong>Generated:</strong> ${generatedDate}</div>
+          <div style="grid-column: 1 / -1; text-align: center; margin-top: 10px; padding-top: 15px; border-top: 1px solid #dee2e6;"><strong>Powered by BlitzResearch Systems</strong></div>
+        </div>
+      </div>
+    `
+    : ''
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>${title}</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; line-height: 1.6; color: #333; max-width: 900px; margin: 0 auto; padding: 40px; background: #f4f4f4; }
+    .container { background: white; padding: 60px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+    h1 { color: #2c3e50; border-bottom: 3px solid #3498db; padding-bottom: 15px; margin-bottom: 30px; }
+    h2 { color: #34495e; border-left: 5px solid #3498db; padding-left: 15px; background: #f8f9fa; padding: 10px; margin-top: 40px; }
+    h3 { color: #666; margin-top: 25px; font-weight: 600; }
+    li { margin-bottom: 8px; }
+    table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+    th { text-align: left; padding: 10px; border-bottom: 2px solid #f1f1f1; background: #fafafa; }
+    td { padding: 10px; border-bottom: 1px solid #f9f9f9; vertical-align: top; }
+    code { background: #f1f3f5; padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    pre code { padding: 15px; display: block; margin: 15px 0; }
+    a { color: #3498db; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .footer { margin-top: 50px; text-align: center; color: #888; font-size: 0.8em; border-top: 1px solid #ddd; padding-top: 20px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    ${headerHtml}
+    ${htmlContent}
+    <div class="footer">
+      <p><strong>${header?.footerText || 'Professional report generated using BlitzResearch'}</strong></p>
+    </div>
+  </div>
+</body>
+</html>`
+}
+
 export function markdownToHtmlReport(
   markdownContent: string, 
   appTitle?: string, 
@@ -26,7 +107,9 @@ export function markdownToHtmlReport(
   allTimeRating?: string, 
   totalReviews?: number,
   globalStats?: RatingDistribution,
-  sampleStats?: RatingDistribution
+  sampleStats?: RatingDistribution,
+  headerOptions?: ReportHeaderOptions,
+  customTitle?: string // For non-PlayStore reports (e.g., Google Maps, YouTube)
 ): string {
   // Check if content is already HTML (starts with <html> or <!DOCTYPE)
   const isAlreadyHtml = markdownContent.trim().startsWith('<!DOCTYPE') || markdownContent.trim().startsWith('<html')
@@ -148,12 +231,31 @@ export function markdownToHtmlReport(
   }
 
   // Build the full HTML report structure (matching Streamlit format)
+  const isBeforeAfter = headerOptions?.analysisMode === 'before_after'
+  const displayEventDate = (() => {
+    if (!headerOptions?.eventDate) return null
+    const d = new Date(headerOptions.eventDate)
+    if (Number.isNaN(d.getTime())) return headerOptions.eventDate
+    return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+  })()
+
+  const beforeCount = headerOptions?.beforeReviewsCount
+  const afterCount = headerOptions?.afterReviewsCount
+  const sampleTotal = headerOptions?.sampleTotal
+  const windowSizeDays = headerOptions?.windowSize
+
+  const pageTitle = customTitle
+    ? `BlitzResearch Report - ${customTitle}${appTitle ? ` - ${appTitle}` : ''}`
+    : isBeforeAfter
+    ? `BlitzResearch Report - PLAYSTORE BEFORE-AFTER IMPACT ANALYSIS${appTitle ? ` - ${appTitle}` : ''}`
+    : `BlitzResearch Report - ${appTitle || 'App Analysis'}`
+
   const fullHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>BlitzResearch Report - ${appTitle || 'App Analysis'}</title>
+    <title>${pageTitle}</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <style>
         body { font-family: 'Segoe UI', sans-serif; line-height: 1.6; color: #333; max-width: 900px; margin: 0 auto; padding: 40px; background: #f4f4f4; }
@@ -171,17 +273,34 @@ export function markdownToHtmlReport(
 </head>
 <body>
     <div class="container">
-        ${appTitle || sampleSize || allTimeRating ? `
+        ${appTitle || sampleSize || allTimeRating || isBeforeAfter ? `
         <div style="background: #f8f9fa; border: 2px solid #3498db; border-radius: 8px; padding: 20px; margin-bottom: 30px; text-align: center;">
-            <h3 style="margin: 0 0 15px 0; color: #2c3e50; border: none;">📊 PLAY STORE REVIEWS AUDIT</h3>
+            <h3 style="margin: 0 0 15px 0; color: #2c3e50; border: none;">
+              ${customTitle || (isBeforeAfter ? 'PLAYSTORE BEFORE-AFTER IMPACT ANALYSIS' : '📊 PLAY STORE REVIEWS AUDIT')}
+            </h3>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; text-align: left;">
                 ${appTitle ? `<div><strong>App:</strong> ${appTitle}</div>` : ''}
-                ${sampleSize ? `<div><strong>Recent Sample:</strong> ${sampleSize} most recent reviews</div>` : ''}
+                ${
+                  isBeforeAfter
+                    ? `<div style="grid-column: 1 / -1;">
+                         <strong>Sample:</strong> ${beforeCount ?? 0} reviews before + ${afterCount ?? 0} reviews after = ${sampleTotal ?? ((beforeCount ?? 0) + (afterCount ?? 0))} total
+                       </div>`
+                    : customTitle
+                    ? (sampleSize ? `<div><strong>Places Analyzed:</strong> ${sampleSize} places</div>` : '')
+                    : (sampleSize ? `<div><strong>Recent Sample:</strong> ${sampleSize} most recent reviews</div>` : '')
+                }
                 ${allTimeRating ? `<div><strong>All-Time Rating:</strong> ${allTimeRating}</div>` : ''}
-                ${totalReviews ? `<div><strong>Total Reviews:</strong> ${totalReviews.toLocaleString()} reviews</div>` : ''}
+                ${!isBeforeAfter && totalReviews ? `<div><strong>Total Reviews:</strong> ${totalReviews.toLocaleString()} reviews</div>` : ''}
+                ${isBeforeAfter && displayEventDate ? `<div><strong>Event Date:</strong> ${displayEventDate}</div>` : ''}
+                ${isBeforeAfter && windowSizeDays ? `<div><strong>Window:</strong> ${windowSizeDays} days before and after</div>` : ''}
                 <div><strong>Generated:</strong> ${generatedDate}</div>
                 <div style="grid-column: 1 / -1; text-align: center; margin-top: 10px; padding-top: 15px; border-top: 1px solid #dee2e6;"><strong>Powered by BlitzResearch Systems</strong></div>
             </div>
+            ${isBeforeAfter ? `
+              <div style="margin-top: 14px; padding: 12px; border-radius: 8px; background: #fff3cd; border: 1px solid #ffeeba; color: #856404; text-align: left;">
+                <strong>⚠️ IMPORTANT:</strong> Ratings shown are calculated from the <strong>sampled reviews only</strong>, NOT the app's overall rating.
+              </div>
+            ` : ''}
         </div>
         ` : ''}
         ${processedHtmlContent}

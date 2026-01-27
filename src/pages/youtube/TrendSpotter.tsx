@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react'
 import { TrendingUp, Download, Rocket, CheckCircle, Loader2, Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn, markdownToHtmlDocument } from '@/lib/utils'
 import { marked } from 'marked'
 import { useAuth } from '@/contexts/AuthContext'
-import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, estimateCredits, getExactCreditEstimate, formatCreditsUsed, DataSizeBucket, ReportType } from '@/lib/credits'
+import { hasEnoughCredits, isZeroCredits, CREDIT_TIERS, estimateCredits, getExactCreditEstimate, DataSizeBucket, ReportType } from '@/lib/credits'
 import { 
   extractYouTubeTrendData, 
   generateYouTubeTrendReport,
@@ -84,8 +84,7 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
   // Report preview state
   const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
   const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
-  const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary']))
+  // Note: ReportPreview manages its own confirmation modal + accordion state.
   
   // Step 5: Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -170,6 +169,16 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
     console.log('✅ [Trend Spotter] Starting extraction...', { topic, timeframe, region })
     setError(null)
     setIsExtracting(true)
+    
+    // Clear old data when starting a new extraction
+    setExtractedVideos([])
+    setExtractedComments([])
+    setExtractionStats(null)
+    setPreviewJson(null)
+    setReportStatus('extracted')
+    setReportHtml(null)
+    setReportResponse(null)
+    setCreditBreakdown(null)
 
     try {
       // Save key if user provided a new one and wants to save it (save to BOTH endpoints)
@@ -257,8 +266,7 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
   }
 
   const handleGenerateReport = () => {
-    if (!token || !extractedVideos.length) return
-    setShowConfirmModal(true)
+    // ReportPreview component handles confirmation modal internally
   }
 
   const confirmGenerateReport = async () => {
@@ -267,28 +275,24 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
     if (!token) {
       console.error('❌ [Trend Spotter] No token')
       setError('Please log in first')
-      setShowConfirmModal(false)
       return
     }
     
     if (!extractedVideos.length) {
       console.error('❌ [Trend Spotter] No extracted videos')
       setError('Please extract data first')
-      setShowConfirmModal(false)
       return
     }
 
     if (!hasEnoughCredits(credits, 'QUICK')) {
       console.error('❌ [Trend Spotter] Insufficient credits:', credits)
       setError(`Insufficient credits. Need ${CREDIT_TIERS.QUICK.credits} credits (you have ${credits}).`)
-      setShowConfirmModal(false)
       return
     }
 
     console.log('✅ [Trend Spotter] Starting report generation...')
     setError(null)
     setIsGenerating(true)
-    setShowConfirmModal(false)
 
     // Use saved key if available, otherwise use user-entered key
     const apiKeyToUse = hasSavedKey ? fullApiKeyForUse : youtubeApiKey.trim()
@@ -318,7 +322,22 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
       })
       
       setReportResponse(response)
-      setReportHtml(response.report)
+      const html = markdownToHtmlDocument(
+        response.report,
+        `BlitzResearch YouTube Trend Report - ${topic}`,
+        {
+          badgeTitle: '📊 YOUTUBE TREND SPOTTER REPORT',
+          rows: [
+            { label: 'Topic', value: topic },
+            { label: 'Timeframe', value: `${timeframe} days` },
+            { label: 'Region', value: region },
+            { label: 'Videos Analyzed', value: String(response.stats?.videos_analyzed ?? extractedVideos.length) },
+            { label: 'Comments Analyzed', value: (response.stats?.comments_analyzed ?? extractionStats?.comments_collected ?? 0).toLocaleString() },
+          ],
+          footerText: 'Professional trend analysis report generated using BlitzResearch',
+        }
+      )
+      setReportHtml(html)
       setCredits(response.credits_remaining)
       setReportStatus('full')
     } catch (err) {
@@ -868,15 +887,26 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
       {/* Report Preview */}
       {extractedVideos.length > 0 && previewJson && (
         <ReportPreview
-          extractedCount={extractionStats?.comments_collected || 0}
+          extractedCount={extractionStats?.videos_found || extractedVideos.length}
           previewJson={previewJson}
           reportStatus={reportStatus}
           reportHtml={reportHtml}
-          onDownloadCSV={() => {
-            handleDownloadVideoListCSV()
-            handleDownloadCommentsCSV()
-          }}
-          onGenerateReport={handleGenerateReport}
+          onDownloadCSV={handleDownloadVideoListCSV}
+          extraCsvActions={
+            <Button
+              onClick={handleDownloadCommentsCSV}
+              size="sm"
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+              disabled={
+                extractedComments.length === 0 &&
+                (!reportResponse || !reportResponse.comments_csv_data || reportResponse.comments_csv_data.length === 0)
+              }
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Download Comments CSV
+            </Button>
+          }
+          onGenerateReport={confirmGenerateReport}
           onDownloadPDF={() => {
             if (reportHtml) {
               const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
@@ -891,23 +921,15 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
             }
           }}
           credits={credits}
-          estimatedCredits={extractionStats?.comments_collected ? getExactCreditEstimate('QUICK', extractionStats.comments_collected, 'comments') : CREDIT_TIERS.QUICK.credits}
+          estimatedCredits={(() => {
+            const commentCount = extractionStats?.comments_collected || 0
+            if (commentCount <= 0) return CREDIT_TIERS.QUICK.credits
+            const est = estimateCredits(commentCount, 'comments', 'QUICK')
+            return getExactCreditEstimate('QUICK', est.bucket) ?? CREDIT_TIERS.QUICK.credits
+          })()}
           isGenerating={isGenerating}
           canGenerate={extractedVideos.length > 0 && !isZeroCredits(credits) && hasEnoughCredits(credits, 'QUICK')}
           toolConfig={trendSpotterConfig}
-          showConfirmModal={showConfirmModal}
-          onConfirmGenerate={confirmGenerateReport}
-          onCancelGenerate={() => setShowConfirmModal(false)}
-          expandedSections={expandedSections}
-          onToggleSection={(sectionId) => {
-            const newExpanded = new Set(expandedSections)
-            if (newExpanded.has(sectionId)) {
-              newExpanded.delete(sectionId)
-            } else {
-              newExpanded.add(sectionId)
-            }
-            setExpandedSections(newExpanded)
-          }}
         />
       )}
 
@@ -1035,13 +1057,19 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
                         </div>
                       )}
                       {isZeroCredits(credits) && (
-                        <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                          Top up credits
+                        <Button
+                          onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                          className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                        >
+                          Add credits
                         </Button>
                       )}
                       {isLowCredits(credits) && !isZeroCredits(credits) && canGenerate && (
-                        <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                          Top up credits
+                        <Button
+                          onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                          className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                        >
+                          Add credits
                         </Button>
                       )}
                       {/* Credits Used - only after generation */}

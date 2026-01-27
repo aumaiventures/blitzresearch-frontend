@@ -29,6 +29,8 @@ interface ReportPreviewProps {
   
   // Actions
   onDownloadCSV: () => void
+  downloadCsvLabel?: string
+  extraCsvActions?: React.ReactNode
   onGenerateReport: () => void
   onDownloadPDF?: () => void
   
@@ -64,6 +66,8 @@ export function ReportPreview({
   reportStatus,
   reportHtml,
   onDownloadCSV,
+  downloadCsvLabel = 'Download CSV',
+  extraCsvActions,
   onGenerateReport,
   onDownloadPDF,
   credits,
@@ -75,6 +79,10 @@ export function ReportPreview({
   toolConfig,
   previewContext,
 }: ReportPreviewProps) {
+  // Safety: never execute scripts from report HTML in an iframe
+  const safeReportHtml = reportHtml
+    ? reportHtml.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    : null
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
     new Set(
       toolConfig.sections
@@ -106,9 +114,12 @@ export function ReportPreview({
   const isLocked = reportStatus !== 'full'
   // Use estimatedCredits if available, otherwise fall back to base tier cost from toolConfig
   const creditsNeeded = estimatedCredits !== null ? estimatedCredits : CREDIT_TIERS[toolConfig.reportType].credits
+  const insufficientCredits = creditsNeeded > 0 && credits < creditsNeeded
+  const isZero = credits === 0
+  const showTopUpHint = insufficientCredits || isZero || (credits > 0 && credits <= 20)
 
   // If full report is generated, show it
-  if (reportHtml && reportStatus === 'full') {
+  if (safeReportHtml && reportStatus === 'full') {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
@@ -132,10 +143,10 @@ export function ReportPreview({
         <div className="ml-12">
           <div className="bg-white rounded-lg border border-gray-300 overflow-hidden" style={{ height: '800px' }}>
             <iframe
-              srcDoc={reportHtml}
+              srcDoc={safeReportHtml}
               className="w-full h-full border-0"
               title="BlitzResearch Report"
-              sandbox="allow-same-origin allow-scripts"
+              sandbox="allow-same-origin"
             />
           </div>
         </div>
@@ -169,13 +180,31 @@ export function ReportPreview({
                 className="bg-blue-600 hover:bg-blue-700 text-white"
               >
                 <Download className="w-4 h-4 mr-2" />
-                Download CSV
+                {downloadCsvLabel}
               </Button>
+              {extraCsvActions}
             </div>
             <div className="flex items-center gap-4">
               <div className="text-sm text-gray-600">
                 <span className="font-semibold text-blue-600">{credits}</span> credits
               </div>
+              {insufficientCredits && (
+                <div className="text-xs text-red-600">
+                  {isZero
+                    ? `You have 0 credits (need ${creditsNeeded})`
+                    : `Not enough credits (need ${creditsNeeded}, you have ${credits})`}
+                </div>
+              )}
+              {showTopUpHint && (
+                <a
+                  href="https://example.com/add-credits"
+                  className="text-xs text-blue-600 hover:underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Add credits
+                </a>
+              )}
               <Button
                 onClick={handleGenerateClick}
                 disabled={!canGenerate || isGenerating}
@@ -189,7 +218,9 @@ export function ReportPreview({
                 ) : (
                   <>
                     <Rocket className="w-4 h-4 mr-2" />
-                    Unlock full report — {creditsNeeded} credits
+                    {insufficientCredits
+                      ? `Need ${creditsNeeded} credits`
+                      : `Unlock full report — ${creditsNeeded} credits`}
                   </>
                 )}
               </Button>

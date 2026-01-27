@@ -15,6 +15,61 @@ interface ToolConfig {
   sections: SectionConfig[]
 }
 
+function PreviewSignals({ signals }: { signals?: string[] }) {
+  if (!signals || signals.length === 0) return null
+  return (
+    <div>
+      <h4 className="text-sm font-semibold text-gray-700 mb-2">Key Signals</h4>
+      <ul className="list-disc list-inside text-sm text-gray-700 space-y-1">
+        {signals.slice(0, 4).map((s, idx) => (
+          <li key={idx}>{s}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function PreviewKeywordChips({ keywords, color }: { keywords?: string[]; color: 'blue' | 'purple' | 'red' }) {
+  if (!keywords || keywords.length === 0) return null
+  const cls =
+    color === 'purple'
+      ? 'bg-purple-100 text-purple-800'
+      : color === 'red'
+        ? 'bg-red-100 text-red-800'
+        : 'bg-blue-100 text-blue-800'
+  return (
+    <div>
+      <h4 className="text-sm font-semibold text-gray-700 mb-2">Recurring Keywords</h4>
+      <div className="flex flex-wrap gap-2">
+        {keywords.slice(0, 6).map((k, idx) => (
+          <span key={idx} className={`px-2 py-1 rounded text-xs ${cls}`}>
+            {k}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function PreviewQuotes({ quotes, title }: { quotes?: Array<{ text: string; rating?: number }>; title: string }) {
+  if (!quotes || quotes.length === 0) return null
+  return (
+    <div>
+      <h4 className="text-sm font-semibold text-gray-700 mb-2">{title}</h4>
+      <div className="space-y-2">
+        {quotes.slice(0, 2).map((q, idx) => (
+          <div key={idx} className="p-3 bg-white border border-gray-200 rounded">
+            <p className="text-sm text-gray-700 italic">“{q.text}”</p>
+            {q.rating !== undefined && q.rating !== null && (
+              <div className="text-xs text-gray-500 mt-1">{q.rating}★</div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // Health Check sections
 export const healthCheckConfig: ToolConfig = {
   toolName: 'Health Check',
@@ -35,6 +90,7 @@ export const healthCheckConfig: ToolConfig = {
               {' '}user experience.
             </p>
           </div>
+          <PreviewSignals signals={previewJson.headline_signals} />
           <div>
             <h4 className="text-sm font-semibold text-gray-700 mb-2">Rating Distribution</h4>
             <div className="flex gap-2">
@@ -46,6 +102,7 @@ export const healthCheckConfig: ToolConfig = {
               ))}
             </div>
           </div>
+          <PreviewKeywordChips keywords={previewJson.top_keywords} color="blue" />
           <div>
             <h4 className="text-sm font-semibold text-gray-700 mb-2">Sample Insights</h4>
             <div className="space-y-2">
@@ -139,25 +196,9 @@ export const bugHunterConfig: ToolConfig = {
               Analyzed {previewJson.count.toLocaleString()} reviews to identify critical bugs and issues.
             </p>
           </div>
-          {previewJson.sample_quotes && previewJson.sample_quotes.length > 0 && (
-            <div>
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">Sample User Complaints</h4>
-              <div className="space-y-3">
-                {previewJson.sample_quotes.slice(0, 2).map((quote, idx) => (
-                  <div key={idx} className="p-3 bg-red-50 border-l-4 border-red-400 rounded">
-                    <p className="text-sm text-gray-800 italic">
-                      "{quote.text}"
-                    </p>
-                    {quote.rating && (
-                      <p className="text-xs text-gray-500 mt-1">
-                        {quote.rating}★ review
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <PreviewSignals signals={previewJson.headline_signals} />
+          <PreviewKeywordChips keywords={previewJson.top_keywords} color="red" />
+          <PreviewQuotes quotes={previewJson.sample_quotes} title="Sample User Complaints" />
         </div>
       ),
     },
@@ -191,10 +232,13 @@ export const beforeAfterConfig: ToolConfig = {
               {previewJson.change_summary || 'Comparing sentiment and themes before vs after the update.'}
             </p>
           </div>
-          <div>
-            <h4 className="text-sm font-semibold text-gray-700 mb-2">Total Reviews Analyzed</h4>
-            <p className="text-sm text-gray-900 font-semibold">{previewJson.count.toLocaleString()}</p>
-          </div>
+          <PreviewSignals signals={previewJson.headline_signals} />
+          {(previewJson.before_sample_quotes || previewJson.after_sample_quotes) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <PreviewQuotes quotes={previewJson.before_sample_quotes} title="Before (sample)" />
+              <PreviewQuotes quotes={previewJson.after_sample_quotes} title="After (sample)" />
+            </div>
+          )}
         </div>
       ),
     },
@@ -233,6 +277,25 @@ export const appComparatorConfig: ToolConfig = {
               Comparing {previewJson.count} apps to identify positioning differences and gaps.
             </p>
           </div>
+          <PreviewSignals signals={previewJson.headline_signals} />
+          {previewJson.app_ratings && Array.isArray(previewJson.app_ratings) && previewJson.app_ratings.length > 0 && (
+            <div>
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">Avg rating snapshot</h4>
+              <div className="space-y-2">
+                {[...previewJson.app_ratings]
+                  .sort((a: any, b: any) => (b.rating || 0) - (a.rating || 0))
+                  .slice(0, 3)
+                  .map((a: any, idx: number) => (
+                    <div key={idx} className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded p-2">
+                      <div className="text-sm text-gray-900 font-medium">{a.name}</div>
+                      <div className="text-sm text-gray-700">
+                        {(a.rating || 0).toFixed(2)}★{a.review_count ? ` · ${a.review_count} reviews` : ''}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
       ),
     },
@@ -267,9 +330,15 @@ export const trendSpotterConfig: ToolConfig = {
         <div className="space-y-4">
           <div>
             <h4 className="text-sm font-semibold text-gray-700 mb-2">Trend Overview</h4>
-            <p className="text-sm text-gray-600">
-              Analyzed {previewJson.count} videos and {previewJson.comment_count || 0} comments to identify emerging trends.
-            </p>
+            <div className="space-y-2 text-sm text-gray-700">
+              <p>
+                We pulled <span className="font-semibold text-gray-900">{previewJson.count}</span> high-performing videos and scanned{' '}
+                <span className="font-semibold text-gray-900">{(previewJson.comment_count || 0).toLocaleString()}</span> comments.
+              </p>
+              <p className="text-gray-600">
+                Here’s a quick snapshot of what’s gaining momentum (preview is free; full report adds deeper pattern analysis + recommendations).
+              </p>
+            </div>
           </div>
           {previewJson.top_keywords && previewJson.top_keywords.length > 0 && (
             <div>
@@ -279,6 +348,33 @@ export const trendSpotterConfig: ToolConfig = {
                   <span key={idx} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">
                     {keyword}
                   </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {previewJson.top_videos && previewJson.top_videos.length > 0 && (
+            <div>
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">Top Videos (by views)</h4>
+              <div className="space-y-2">
+                {previewJson.top_videos.slice(0, 3).map((v: any, idx: number) => (
+                  <div key={idx} className="p-3 bg-gray-50 border border-gray-200 rounded">
+                    <div className="text-sm font-semibold text-gray-900">{v.title}</div>
+                    <div className="text-xs text-gray-600 mt-1">
+                      {(v.views || 0).toLocaleString()} views{v.channel ? ` · ${v.channel}` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {previewJson.sample_quotes && previewJson.sample_quotes.length > 0 && (
+            <div>
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">What people are saying (sample)</h4>
+              <div className="space-y-2">
+                {previewJson.sample_quotes.slice(0, 2).map((q: any, idx: number) => (
+                  <div key={idx} className="p-3 bg-white border border-gray-200 rounded">
+                    <p className="text-sm text-gray-700 italic">“{q.text}”</p>
+                  </div>
                 ))}
               </div>
             </div>
@@ -321,20 +417,9 @@ export const painPointMinerConfig: ToolConfig = {
               Analyzed {previewJson.count.toLocaleString()} comments to extract user pain points and complaints.
             </p>
           </div>
-          {previewJson.sample_quotes && previewJson.sample_quotes.length > 0 && (
-            <div>
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">Sample User Complaints</h4>
-              <div className="space-y-3">
-                {previewJson.sample_quotes.slice(0, 2).map((quote, idx) => (
-                  <div key={idx} className="p-3 bg-red-50 border-l-4 border-red-400 rounded">
-                    <p className="text-sm text-gray-800 italic">
-                      "{quote.text}"
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <PreviewSignals signals={previewJson.headline_signals} />
+          <PreviewKeywordChips keywords={previewJson.top_keywords} color="red" />
+          <PreviewQuotes quotes={previewJson.sample_quotes} title="Sample User Complaints" />
         </div>
       ),
     },
@@ -412,14 +497,16 @@ export const contentDNAConfig: ToolConfig = {
               Analyzed {previewJson.count} videos to map content DNA and strategy patterns.
             </p>
           </div>
-          {previewJson.top_keywords && previewJson.top_keywords.length > 0 && (
+          <PreviewSignals signals={previewJson.headline_signals} />
+          <PreviewKeywordChips keywords={previewJson.top_keywords} color="purple" />
+          {previewJson.sample_titles && Array.isArray(previewJson.sample_titles) && previewJson.sample_titles.length > 0 && (
             <div>
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">Content Themes</h4>
-              <div className="flex flex-wrap gap-2">
-                {previewJson.top_keywords.slice(0, 5).map((keyword, idx) => (
-                  <span key={idx} className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs">
-                    {keyword}
-                  </span>
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">Example titles</h4>
+              <div className="space-y-2">
+                {previewJson.sample_titles.slice(0, 3).map((t: string, idx: number) => (
+                  <div key={idx} className="p-2 bg-gray-50 border border-gray-200 rounded text-sm text-gray-800">
+                    {t}
+                  </div>
                 ))}
               </div>
             </div>
@@ -462,10 +549,27 @@ export const marketMapperConfig: ToolConfig = {
               Analyzed {previewJson.count} places to map market density and white space opportunities.
             </p>
           </div>
+          <PreviewSignals signals={previewJson.headline_signals} />
           {previewJson.avg_rating && (
             <div>
               <h4 className="text-sm font-semibold text-gray-700 mb-2">Average Rating</h4>
               <p className="text-sm text-gray-900 font-semibold">{previewJson.avg_rating.toFixed(1)}★</p>
+            </div>
+          )}
+          <PreviewKeywordChips keywords={previewJson.top_categories} color="blue" />
+          {previewJson.top_places && Array.isArray(previewJson.top_places) && previewJson.top_places.length > 0 && (
+            <div>
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">Top places (by review volume)</h4>
+              <div className="space-y-2">
+                {previewJson.top_places.slice(0, 3).map((p: any, idx: number) => (
+                  <div key={idx} className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded p-2">
+                    <div className="text-sm text-gray-900 font-medium">{p.name}</div>
+                    <div className="text-xs text-gray-600">
+                      {(p.rating || 0).toFixed(1)}★ · {(p.reviews || 0).toLocaleString()} reviews
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

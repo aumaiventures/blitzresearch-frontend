@@ -5,10 +5,12 @@ import { Input } from '@/components/ui/input'
 import { cn, markdownToHtmlReport } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, ReportType, formatCreditsUsed, estimateCredits, getExactCreditEstimate, DataSizeBucket } from '@/lib/credits'
-import { extractReviews, generateReport, type Review, type RatingDistribution } from '@/lib/api'
+import { extractReviews, generateReport, type Review, type RatingDistribution, RateLimitError, ApiResponseError } from '@/lib/api'
 import { ReportPreview } from '@/components/ReportPreview'
 import { beforeAfterConfig } from '@/lib/reportPreviewConfigs'
 import { generateBeforeAfterPreview, type PreviewJson } from '@/lib/previewUtils'
+import { RateLimitBanner } from '@/components/RateLimitBanner'
+import { parseRateLimitError } from '@/lib/rateLimit'
 
 interface NavigationContext {
   decisionText?: string
@@ -27,6 +29,12 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
   const [isExtracting, setIsExtracting] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [rateLimitInfo, setRateLimitInfo] = useState<{ type: 'RATE_LIMIT' | 'SERVER_BUSY' | 'PLAYSTORE_RATE_LIMIT', retryAfterSeconds: number, message: string } | null>(null)
+  const [eventDateError, setEventDateError] = useState<string | null>(null)
+  const [warningMessage, setWarningMessage] = useState<string | null>(null)
+  const [jobInProgress, setJobInProgress] = useState(false)
+  const [jobInProgressMessage, setJobInProgressMessage] = useState<string | null>(null)
+  const [extractStatus, setExtractStatus] = useState<string | null>(null)
   const [previewTab, setPreviewTab] = useState<'before' | 'after'>('before')
   
   // Form data
@@ -143,46 +151,92 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       return
     }
 
+    setEventDateError(null)
+    setWarningMessage(null)
+    setJobInProgress(false)
+    setJobInProgressMessage(null)
+
     if (!eventDate) {
       setError('Please select an event/update date')
       return
     }
-    const maxRevsPerPeriod = parseInt(maxReviewsPerPeriod, 10)
-    if (isNaN(maxRevsPerPeriod) || maxRevsPerPeriod < 100 || maxRevsPerPeriod > 5000) {
-      setError('Max reviews per period must be between 100 and 5,000')
+
+    // Guardrail: event_date must be within last 60 days
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const minDate = new Date(today)
+    minDate.setDate(minDate.getDate() - 60)
+    const eventDateObj = new Date(eventDate)
+    eventDateObj.setHours(0, 0, 0, 0)
+    if (Number.isNaN(eventDateObj.getTime()) || eventDateObj < minDate) {
+      setEventDateError('Before–After supports dates within the last 60 days.')
+      setError('Before–After supports dates within the last 60 days.')
       return
     }
-    const window = parseInt(windowSize, 10)
-    if (isNaN(window) || window < 7 || window > 90) {
+
+    // Guardrail: backend scans up to 2000 reviews max; cap per-period at 1000.
+    let maxRevsPerPeriod = parseInt(maxReviewsPerPeriod, 10)
+    if (isNaN(maxRevsPerPeriod) || maxRevsPerPeriod < 100) {
+      setError('Max reviews per period must be at least 100')
+      return
+    }
+    if (maxRevsPerPeriod > 1000) {
+      maxRevsPerPeriod = 1000
+      setMaxReviewsPerPeriod('1000')
+      setWarningMessage('Before–After scans up to 2000 reviews max to protect reliability. We capped this to 1000 per period.')
+    }
+
+    const windowDays = parseInt(windowSize, 10)
+    if (isNaN(windowDays) || windowDays < 7 || windowDays > 90) {
       setError('Window size must be between 7 and 90 days')
       return
     }
 
     setError(null)
     setIsExtracting(true)
+    setExtractStatus('Fetching newest reviews…')
 
     try {
       // Before–After extraction
-      const maxRevsPerPeriod = parseInt(maxReviewsPerPeriod, 10)
-      const window = parseInt(windowSize, 10)
+      const windowDays = parseInt(windowSize, 10)
+      const totalMaxReviews = Math.min(maxRevsPerPeriod * 2, 2000)
       console.log('🔍 [Before-After] Extraction request:', {
         app_url: playStoreUrl,
-        max_reviews: maxRevsPerPeriod * 2, // Total cap
+        max_reviews: totalMaxReviews, // Total cap (hard max 2000)
         analysis_mode: selectedMode,
         event_date: eventDate,
-        window_size: window,
+        window_size: windowDays,
         max_reviews_per_period: maxRevsPerPeriod // Per-period limit (backend respects this)
       })
       
+      // Simple progress/status messaging while we wait (no backend signals yet)
+      const statusTimers: Array<number> = []
+      statusTimers.push(window.setTimeout(() => setExtractStatus('Scanning back towards the selected date…'), 1500))
+      statusTimers.push(window.setTimeout(() => setExtractStatus('Collecting After window…'), 3500))
+      statusTimers.push(window.setTimeout(() => setExtractStatus('Collecting Before window…'), 5500))
+
       const response = await extractReviews(
         token, 
         playStoreUrl, 
-        maxRevsPerPeriod * 2, // Total max reviews (cap for both periods)
+        totalMaxReviews, // Total max reviews (hard capped to 2000)
         selectedMode,
         eventDate,
-        window,
+        windowDays,
         maxRevsPerPeriod // max_reviews_per_period: backend will use this to limit each period
       )
+
+      // Clear status timers
+      statusTimers.forEach(t => window.clearTimeout(t))
+      setExtractStatus(null)
+
+      // Handle backend warning (non-blocking)
+      const warningCode = response.warning?.warning_code || response.warning_code
+      if (warningCode === 'WINDOW_NOT_REACHED_WITHIN_LIMIT') {
+        setWarningMessage(
+          response.warning?.message ||
+            'We couldn’t reach the event window within the scan limit (2000 reviews). Try a more recent date or reduce window size.'
+        )
+      }
       
       console.log('📥 [Before-After] Extraction response:', {
         has_before_reviews: !!response.before_reviews,
@@ -200,36 +254,57 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       let beforeReviews: Review[] = []
       let afterReviews: Review[] = []
       
-      if (response.before_reviews && response.after_reviews) {
-        // Backend already split them
+      // Check if backend actually provided populated arrays (not just empty arrays)
+      const backendSplitValid = response.before_reviews && response.after_reviews && 
+        (response.before_reviews.length > 0 || response.after_reviews.length > 0)
+      
+      if (backendSplitValid) {
+        // Backend already split them and they're populated
         beforeReviews = response.before_reviews
         afterReviews = response.after_reviews
-      } else if (response.reviews && eventDate) {
+        console.log('✅ Using backend-split reviews:', {
+          before: beforeReviews.length,
+          after: afterReviews.length
+        })
+      } else if (response.reviews && eventDate && response.reviews.length > 0) {
+        // Backend returned all reviews but didn't split them (or split failed)
+        // Split them on frontend based on event date
+        console.log('⚠️ Backend split failed or empty. Splitting reviews on frontend...', {
+          totalReviews: response.reviews.length,
+          eventDate
+        })
         // Backend returned all reviews, split by event date
         const eventDateObj = new Date(eventDate)
         // Set time to start of day for accurate comparison
         eventDateObj.setHours(0, 0, 0, 0)
-        
-        beforeReviews = response.reviews.filter(review => {
-          try {
-            const reviewDate = new Date(review.Review_Date)
-            reviewDate.setHours(0, 0, 0, 0)
-            return reviewDate < eventDateObj
-          } catch (e) {
-            // If date parsing fails, skip this review
-            return false
+
+        // NOTE: `new Date(str)` can produce an Invalid Date without throwing.
+        // If we then compare it, both (< and >=) are false, which can lead to 0 before/after.
+        const unknownDateReviews: Review[] = []
+        for (const review of response.reviews) {
+          const reviewDate = new Date(review.Review_Date)
+          if (Number.isNaN(reviewDate.getTime())) {
+            unknownDateReviews.push(review)
+            continue
           }
-        })
-        afterReviews = response.reviews.filter(review => {
-          try {
-            const reviewDate = new Date(review.Review_Date)
-            reviewDate.setHours(0, 0, 0, 0)
-            return reviewDate >= eventDateObj
-          } catch (e) {
-            // If date parsing fails, skip this review
-            return false
-          }
-        })
+          reviewDate.setHours(0, 0, 0, 0)
+          if (reviewDate < eventDateObj) beforeReviews.push(review)
+          else afterReviews.push(review)
+        }
+
+        // Fallback: if date parsing failed for everything, don't show 0/0
+        if (beforeReviews.length === 0 && afterReviews.length === 0 && response.reviews.length > 0) {
+          afterReviews = response.reviews
+        }
+
+        if (unknownDateReviews.length > 0) {
+          // Keep these so the user still sees extracted data; treat as AFTER for now
+          afterReviews = [...afterReviews, ...unknownDateReviews]
+          console.warn('⚠️ [Before-After] Could not parse Review_Date for some reviews. Treating as AFTER.', {
+            unknownDateCount: unknownDateReviews.length,
+            sampleReviewDates: unknownDateReviews.slice(0, 5).map(r => r.Review_Date),
+          })
+        }
       } else if (response.reviews) {
         // Fallback: if no event date, use all reviews as "after"
         afterReviews = response.reviews
@@ -290,7 +365,36 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       setPreviewJson(preview)
       setReportStatus('preview')
     } catch (err) {
+      // Handle rate limit errors specially
+      if (err instanceof RateLimitError) {
+        setRateLimitInfo({
+          type: err.errorType,
+          retryAfterSeconds: err.retryAfterSeconds,
+          message: err.message,
+        })
+        setError(null) // Clear generic error
+        return
+      }
+
+      // Handle structured backend guardrail errors
+      if (err instanceof ApiResponseError) {
+        if (err.errorCode === 'EVENT_DATE_TOO_OLD') {
+          setEventDateError('Before–After supports dates within the last 60 days.')
+          setError(err.message)
+          return
+        }
+        if (err.errorCode === 'BEFORE_AFTER_JOB_IN_PROGRESS') {
+          setJobInProgress(true)
+          setJobInProgressMessage(err.message || 'Before–After is already running. Please wait…')
+          setError(null)
+          return
+        }
+      }
+
       if (err instanceof Error) {
+        // Clear rate limit info if it's a different error
+        setRateLimitInfo(null)
+        
         if (err.message.includes('Invalid token')) {
           setError('Invalid token. Please log in again.')
         } else if (err.message.includes('Network error') || err.message.includes('fetch')) {
@@ -309,6 +413,7 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       }
     } finally {
       setIsExtracting(false)
+      setExtractStatus(null)
     }
   }
 
@@ -404,11 +509,26 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       const htmlReport = markdownToHtmlReport(
         response.report,
         extractedData.app_title,
-        extractedData.clean_reviews,
+        // Before–After page: never show "Recent Sample: X most recent reviews" header line
+        // (we show Before/After sample breakdown instead)
+        undefined,
         undefined,
         extractedData.total_scraped,
         extractedData.global_stats,
-        extractedData.sample_stats
+        extractedData.sample_stats,
+        {
+          // This is the Before–After page, so always render the Before–After header.
+          analysisMode: 'before_after',
+          // Prefer backend-provided counts; fall back to what we computed from extracted data.
+          beforeReviewsCount: response.before_reviews_count ?? extractedData.before_count ?? 0,
+          afterReviewsCount: response.after_reviews_count ?? extractedData.after_count ?? 0,
+          sampleTotal:
+            response.sample_total ??
+            ((response.before_reviews_count ?? extractedData.before_count ?? 0) +
+              (response.after_reviews_count ?? extractedData.after_count ?? 0)),
+          eventDate: response.event_date || eventDate,
+          windowSize: response.window_size || parseInt(windowSize, 10),
+        }
       )
       
       setReportHtml(htmlReport)
@@ -569,10 +689,38 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
               <Input
                 type="date"
                 value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-                disabled={isExtracting}
-                className="bg-white text-black border-gray-300"
+                min={(() => {
+                  const d = new Date()
+                  d.setHours(0, 0, 0, 0)
+                  d.setDate(d.getDate() - 60)
+                  return d.toISOString().slice(0, 10)
+                })()}
+                max={(() => {
+                  const d = new Date()
+                  d.setHours(0, 0, 0, 0)
+                  return d.toISOString().slice(0, 10)
+                })()}
+                onChange={(e) => {
+                  setEventDateError(null)
+                  const next = e.target.value
+                  setEventDate(next)
+                  if (!next) return
+                  const today = new Date()
+                  today.setHours(0, 0, 0, 0)
+                  const minDate = new Date(today)
+                  minDate.setDate(minDate.getDate() - 60)
+                  const picked = new Date(next)
+                  picked.setHours(0, 0, 0, 0)
+                  if (Number.isNaN(picked.getTime()) || picked < minDate) {
+                    setEventDateError('Before–After supports dates within the last 60 days.')
+                  }
+                }}
+                disabled={isExtracting || jobInProgress}
+                className={cn("bg-white text-black border-gray-300", eventDateError ? "border-red-400" : "")}
               />
+              {eventDateError && (
+                <div className="text-xs text-red-600">{eventDateError}</div>
+              )}
             </div>
 
             {/* Max Reviews Per Period */}
@@ -581,13 +729,22 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
               <Input
                 type="number"
                 min="100"
-                max="5000"
+                max="1000"
                 value={maxReviewsPerPeriod}
-                onChange={(e) => setMaxReviewsPerPeriod(e.target.value)}
-                disabled={isExtracting}
+                onChange={(e) => {
+                  const next = e.target.value
+                  const n = parseInt(next, 10)
+                  if (!Number.isNaN(n) && n > 1000) {
+                    setMaxReviewsPerPeriod('1000')
+                    setWarningMessage('Before–After scans up to 2000 reviews max to protect reliability. We capped this to 1000 per period.')
+                    return
+                  }
+                  setMaxReviewsPerPeriod(next)
+                }}
+                disabled={isExtracting || jobInProgress}
                 className="bg-white text-black border-gray-300"
               />
-              <p className="text-xs text-gray-600">100–5,000 reviews per period (Before/After)</p>
+              <p className="text-xs text-gray-600">Before–After scans up to 2000 reviews max to protect reliability.</p>
             </div>
 
             {/* Window Size */}
@@ -606,6 +763,33 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
             </div>
           </div>
 
+          {/* Rate Limit Banner */}
+          {rateLimitInfo && (
+            <RateLimitBanner
+              rateLimitInfo={rateLimitInfo}
+              onRetry={() => {
+                setRateLimitInfo(null)
+                handleExtract()
+              }}
+              onDismiss={() => setRateLimitInfo(null)}
+            />
+          )}
+
+          {/* Job in progress banner */}
+          {jobInProgress && (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-900 text-sm">
+              <div className="font-semibold mb-1">Before–After is already running</div>
+              <div>{jobInProgressMessage || 'Before–After is already running. Please wait…'}</div>
+            </div>
+          )}
+
+          {/* Backend warning banner (non-blocking) */}
+          {warningMessage && (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-900 text-sm">
+              {warningMessage}
+            </div>
+          )}
+
           {/* Error Message */}
           {error && (
             <div className="bg-red-500/20 border border-red-500/30 rounded-lg p-3 text-red-400 text-sm">
@@ -617,7 +801,7 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           <div className="flex items-start gap-4">
             <Button
               onClick={handleExtract}
-              disabled={isExtracting || !playStoreUrl.trim()}
+              disabled={isExtracting || jobInProgress || !playStoreUrl.trim() || !!eventDateError}
               className="bg-red-500 hover:bg-red-600 text-white px-6 py-6 disabled:opacity-50"
             >
               {isExtracting ? (
@@ -636,6 +820,9 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
               <p className="text-sm text-gray-600">
                 Tip: Extraction is always free. AI report cost only applies when you generate the report.
               </p>
+              {isExtracting && extractStatus && (
+                <p className="text-sm text-gray-700 mt-2">{extractStatus}</p>
+              )}
             </div>
           </div>
         </div>

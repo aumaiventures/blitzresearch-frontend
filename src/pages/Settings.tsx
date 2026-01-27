@@ -3,7 +3,7 @@ import { Settings as SettingsIcon, Key, Eye, EyeOff, CheckCircle, X, Loader2, Ch
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
-import { saveGoogleMapsApiKey, saveYouTubeApiKey, deleteGoogleMapsApiKey, deleteYouTubeApiKey, hasGoogleApiKey, getMaskedGoogleApiKey } from '@/lib/api'
+import { saveGoogleMapsApiKey, saveYouTubeApiKey, deleteGoogleMapsApiKey, deleteYouTubeApiKey, hasGoogleApiKey, getMaskedGoogleApiKey, testGoogleApiKey } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export function Settings() {
@@ -12,6 +12,9 @@ export function Settings() {
   const [showKey, setShowKey] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [isTesting, setIsTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const [isEditing, setIsEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [showInstructions, setShowInstructions] = useState(false)
@@ -19,6 +22,19 @@ export function Settings() {
   // Check if key is saved (same key for both Maps and YouTube)
   const hasSavedKey = hasGoogleApiKey(apiKeyStatus)
   const maskedKey = getMaskedGoogleApiKey(apiKeyStatus)
+
+  const validateKey = (key: string): { valid: boolean; message?: string } => {
+    const k = key.trim()
+    if (!k) return { valid: false, message: 'Please enter your Google API key.' }
+    if (!k.startsWith('AIza')) return { valid: false, message: 'Google API keys start with "AIza".' }
+    if (/\s/.test(k)) return { valid: false, message: 'API keys cannot contain spaces.' }
+    // Keys are typically ~39 chars; keep a safe range to avoid false rejects.
+    if (k.length < 30 || k.length > 60) return { valid: false, message: 'This key length looks wrong. Please double-check.' }
+    if (!/^AIza[0-9A-Za-z\-_]+$/.test(k)) return { valid: false, message: 'This key contains invalid characters.' }
+    return { valid: true }
+  }
+
+  const keyValidation = isEditing || !hasSavedKey ? validateKey(googleApiKey) : { valid: true as const }
 
   // Clear messages after 3 seconds
   useEffect(() => {
@@ -38,17 +54,14 @@ export function Settings() {
     }
 
     const trimmedKey = googleApiKey.trim()
-    if (!trimmedKey || trimmedKey.length < 20) {
-      setError('Please enter a valid Google API key')
-      return
-    }
-
-    if (!trimmedKey.startsWith('AIza')) {
-      setError('Invalid API key format. Google API keys start with "AIza"')
+    const v = validateKey(trimmedKey)
+    if (!v.valid) {
+      setError(v.message || 'Please enter a valid Google API key')
       return
     }
 
     setError(null)
+    setTestResult(null)
     setIsSaving(true)
 
     try {
@@ -59,8 +72,9 @@ export function Settings() {
       ])
       
       if (mapsResponse.success && youtubeResponse.success) {
-        setSuccess('Google API key saved successfully for Maps and YouTube')
-        setGoogleApiKey('') // Clear input after saving
+        setSuccess(hasSavedKey ? 'Google API key updated successfully' : 'Google API key saved successfully')
+        setGoogleApiKey('') // Clear input after saving/updating
+        setIsEditing(false)
         await refreshApiKeyStatus()
       } else {
         const errorMsg = mapsResponse.message || youtubeResponse.message || 'Failed to save API key'
@@ -88,21 +102,29 @@ export function Settings() {
     }
 
     setError(null)
+    setTestResult(null)
     setIsDeleting(true)
 
     try {
       // Delete from both Google Maps and YouTube endpoints
-      const [mapsResponse, youtubeResponse] = await Promise.all([
-        deleteGoogleMapsApiKey(token).catch(() => ({ success: true })), // Ignore errors if one doesn't exist
-        deleteYouTubeApiKey(token).catch(() => ({ success: true })),
+      const [mapsResult, youtubeResult] = await Promise.allSettled([
+        deleteGoogleMapsApiKey(token),
+        deleteYouTubeApiKey(token),
       ])
+
+      const mapsOk = mapsResult.status === 'fulfilled' ? mapsResult.value.success : false
+      const ytOk = youtubeResult.status === 'fulfilled' ? youtubeResult.value.success : false
       
-      if (mapsResponse.success || youtubeResponse.success) {
+      if (mapsOk || ytOk) {
         setSuccess('Google API key removed successfully')
         await refreshApiKeyStatus()
+        setGoogleApiKey('')
+        setIsEditing(false)
+        setShowKey(false)
       } else {
-        const errorMsg = mapsResponse.message || youtubeResponse.message || 'Failed to remove API key'
-        setError(errorMsg)
+        const mapsMsg = mapsResult.status === 'rejected' ? String(mapsResult.reason) : mapsResult.value.message
+        const ytMsg = youtubeResult.status === 'rejected' ? String(youtubeResult.reason) : youtubeResult.value.message
+        setError(ytMsg || mapsMsg || 'Failed to remove API key')
       }
     } catch (err) {
       if (err instanceof Error) {
@@ -112,6 +134,51 @@ export function Settings() {
       }
     } finally {
       setIsDeleting(false)
+    }
+  }
+
+  const handleTest = async () => {
+    if (!token) {
+      setError('Please log in first')
+      return
+    }
+
+    setError(null)
+    setSuccess(null)
+    setTestResult(null)
+    setIsTesting(true)
+
+    try {
+      // If user has typed a key (edit mode or not saved yet), test that key; otherwise test saved key.
+      const candidate = googleApiKey.trim()
+      const shouldTestCandidate = !!candidate
+      if (shouldTestCandidate) {
+        const v = validateKey(candidate)
+        if (!v.valid) {
+          setError(v.message || 'Please enter a valid Google API key')
+          return
+        }
+      } else if (!hasSavedKey) {
+        setError('Add a key first (or paste one) to test it.')
+        return
+      }
+
+      const res = await testGoogleApiKey(token, shouldTestCandidate ? candidate : undefined)
+      if (res.ok) {
+        setTestResult({ ok: true, message: '✅ API key is working.' })
+      } else {
+        // Friendly messaging for missing backend support
+        if (res.error_code === 'TEST_ENDPOINT_MISSING') {
+          setTestResult({
+            ok: false,
+            message: 'Test API is not available yet on the backend. (Ask backend to add /me/api-keys/google/test)',
+          })
+        } else {
+          setTestResult({ ok: false, message: res.message || '❌ API key test failed.' })
+        }
+      }
+    } finally {
+      setIsTesting(false)
     }
   }
 
@@ -252,30 +319,61 @@ export function Settings() {
                     <p className="text-xs text-gray-500 mb-1">Saved API Key</p>
                     <p className="text-sm font-mono text-gray-800">{maskedKey}</p>
                   </div>
-                  <Button
-                    onClick={handleDelete}
-                    disabled={isDeleting}
-                    variant="outline"
-                    size="sm"
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                  >
-                    {isDeleting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Removing...
-                      </>
-                    ) : (
-                      <>
-                        <X className="w-4 h-4 mr-2" />
-                        Remove
-                      </>
-                    )}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      onClick={() => {
+                        setIsEditing(true)
+                        setGoogleApiKey('')
+                        setTestResult(null)
+                        setError(null)
+                        setSuccess(null)
+                      }}
+                      disabled={isDeleting || isSaving}
+                      variant="outline"
+                      size="sm"
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      onClick={handleTest}
+                      disabled={isTesting || isDeleting || isSaving}
+                      variant="outline"
+                      size="sm"
+                    >
+                      {isTesting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Testing...
+                        </>
+                      ) : (
+                        'Test'
+                      )}
+                    </Button>
+                    <Button
+                      onClick={handleDelete}
+                      disabled={isDeleting || isSaving || isTesting}
+                      variant="outline"
+                      size="sm"
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                    >
+                      {isDeleting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Removing...
+                        </>
+                      ) : (
+                        <>
+                          <X className="w-4 h-4 mr-2" />
+                          Remove
+                        </>
+                      )}
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
 
-            {!hasSavedKey && (
+            {(!hasSavedKey || isEditing) && (
               <div className="space-y-3">
                 <div className="relative">
                   <Input
@@ -283,8 +381,11 @@ export function Settings() {
                     value={googleApiKey}
                     onChange={(e) => setGoogleApiKey(e.target.value)}
                     placeholder="Enter your Google API key"
-                    className="bg-white text-black border-gray-300 pr-10"
-                    disabled={isSaving}
+                    className={cn(
+                      "bg-white text-black border-gray-300 pr-10",
+                      googleApiKey.trim().length > 0 && !keyValidation.valid ? "border-red-400" : ""
+                    )}
+                    disabled={isSaving || isDeleting}
                   />
                   <button
                     type="button"
@@ -298,31 +399,68 @@ export function Settings() {
                     )}
                   </button>
                 </div>
+                {googleApiKey.trim().length > 0 && !keyValidation.valid && (
+                  <div className="text-xs text-red-600">{keyValidation.message}</div>
+                )}
+                <div className="flex gap-2">
+                  <Button
+                    onClick={handleTest}
+                    disabled={isTesting || isSaving || isDeleting || !googleApiKey.trim() || !keyValidation.valid}
+                    variant="outline"
+                    className="flex-1"
+                  >
+                    {isTesting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Testing...
+                      </>
+                    ) : (
+                      'Test API Key'
+                    )}
+                  </Button>
+                  {isEditing && (
+                    <Button
+                      onClick={() => {
+                        setIsEditing(false)
+                        setGoogleApiKey('')
+                        setTestResult(null)
+                        setError(null)
+                        setSuccess(null)
+                      }}
+                      variant="outline"
+                      className="flex-1"
+                      disabled={isSaving || isDeleting || isTesting}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </div>
                 <Button
                   onClick={handleSave}
-                  disabled={isSaving || !googleApiKey.trim()}
+                  disabled={isSaving || isDeleting || !googleApiKey.trim() || !keyValidation.valid}
                   className="bg-blue-600 hover:bg-blue-700 text-white"
                 >
                   {isSaving ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Saving...
+                      {hasSavedKey ? 'Updating...' : 'Saving...'}
                     </>
                   ) : (
                     <>
                       <Key className="w-4 h-4 mr-2" />
-                      Save API Key
+                      {hasSavedKey ? 'Update API Key' : 'Save API Key'}
                     </>
                   )}
                 </Button>
               </div>
             )}
 
-            {hasSavedKey && (
-              <div className="space-y-3">
-                <p className="text-sm text-gray-600">
-                  To update your API key, remove the current one and add a new one.
-                </p>
+            {testResult && (
+              <div className={cn(
+                "border rounded-lg p-3 text-sm",
+                testResult.ok ? "bg-green-50 border-green-200 text-green-700" : "bg-amber-50 border-amber-200 text-amber-800"
+              )}>
+                {testResult.message}
               </div>
             )}
           </div>

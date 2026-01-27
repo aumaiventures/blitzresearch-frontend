@@ -124,8 +124,6 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
   // Report preview state
   const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
   const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
-  const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary']))
   
   // Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -279,6 +277,13 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
 
       const maxPlaces = coverageMode === 'quick' ? 60 : maxResults
       
+      console.log('🔍 [Market Mapper] Extraction payload:', {
+        coverageMode,
+        maxPlaces,
+        maxResults,
+        coverageSize: coverageMode === 'full' ? coverageSize : undefined
+      })
+      
       const payload: any = {
         token,
         query: query.trim(),
@@ -299,6 +304,15 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
 
       const response = await extractGoogleMapsMarketData(payload)
       
+      console.log('🔍 [Market Mapper] Extraction response:', {
+        placesCount: response.places?.length || 0,
+        dataPlacesCount: response.data?.places?.length || 0,
+        resultsCount: response.results?.length || 0,
+        stats: response.stats,
+        coverageMode,
+        maxPlacesRequested: maxPlaces
+      })
+      
       // Check if places are in a different location
       if (!response.places || response.places.length === 0) {
         if (response.data?.places) {
@@ -313,6 +327,8 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
       if (!Array.isArray(response.places)) {
         response.places = []
       }
+      
+      console.log('🔍 [Market Mapper] Final places count after processing:', response.places.length)
       
       setExtractedData(response)
       setReportHtml(null)
@@ -341,21 +357,14 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
     }
   }
 
-  const handleGenerateReport = () => {
-    if (!token || !extractedData) return
-    setShowConfirmModal(true)
-  }
-
   const confirmGenerateReport = async () => {
     if (!token) {
       setError('Please log in first')
-      setShowConfirmModal(false)
       return
     }
 
     if (!extractedData) {
       setError('Please extract data first')
-      setShowConfirmModal(false)
       return
     }
 
@@ -368,13 +377,11 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
     
     if (!hasEnoughCredits(credits, 'DEEP', isLargeDataset)) {
       setError(`Insufficient credits. Need ${estimatedCredits} credits.`)
-      setShowConfirmModal(false)
       return
     }
 
     setError(null)
     setIsGenerating(true)
-    setShowConfirmModal(false)
 
     try {
       // The report endpoint needs the extracted places data, not just input parameters
@@ -415,7 +422,9 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
         undefined,
         extractedData.stats?.results_total || extractedData.total_places || 0,
         undefined,
-        undefined
+        undefined,
+        undefined,
+        '📍 GOOGLE MAPS MARKET MAPPER' // Custom title for Maps reports
       )
       
       // Store credit breakdown
@@ -899,7 +908,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
           reportStatus={reportStatus}
           reportHtml={reportHtml}
           onDownloadCSV={handleDownloadCSV}
-          onGenerateReport={handleGenerateReport}
+          onGenerateReport={confirmGenerateReport}
           onDownloadPDF={() => {
             if (reportHtml) {
               const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
@@ -922,19 +931,6 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
           isGenerating={isGenerating}
           canGenerate={canGenerateReport && !isZeroCredits(credits)}
           toolConfig={marketMapperConfig}
-          showConfirmModal={showConfirmModal}
-          onConfirmGenerate={confirmGenerateReport}
-          onCancelGenerate={() => setShowConfirmModal(false)}
-          expandedSections={expandedSections}
-          onToggleSection={(sectionId) => {
-            const newExpanded = new Set(expandedSections)
-            if (newExpanded.has(sectionId)) {
-              newExpanded.delete(sectionId)
-            } else {
-              newExpanded.add(sectionId)
-            }
-            setExpandedSections(newExpanded)
-          }}
         />
       )}
 
@@ -985,7 +981,7 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
                 {!reportHtml ? (
                   <>
                     <Button
-                      onClick={handleGenerateReport}
+                      onClick={confirmGenerateReport}
                       disabled={!canGenerateReport || isGenerating || !extractedData || isZeroCredits(credits)}
                       className="w-full bg-red-500 hover:bg-red-600 text-white disabled:opacity-50"
                     >
@@ -1041,13 +1037,19 @@ export function MarketMapper({ navigationContext }: MarketMapperProps = {}) {
                       </div>
                     )}
                     {isZeroCredits(credits) && (
-                      <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                        Top up credits
+                      <Button
+                        onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                        className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                      >
+                        Add credits
                       </Button>
                     )}
                     {isLowCredits(credits) && !isZeroCredits(credits) && hasEnoughCredits(credits, 'DEEP', isLargeDataset) && (
-                      <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                        Top up credits
+                      <Button
+                        onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                        className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                      >
+                        Add credits
                       </Button>
                     )}
                     {/* Credits Used - only after generation */}

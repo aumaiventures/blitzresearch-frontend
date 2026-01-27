@@ -6,6 +6,35 @@ if (import.meta.env.DEV) {
   console.log('🔍 VITE_API_BASE_URL env var:', import.meta.env.VITE_API_BASE_URL || '(not set, using fallback)')
 }
 
+/**
+ * Custom error class for rate limit errors
+ */
+export class RateLimitError extends Error {
+  constructor(
+    public readonly errorType: 'RATE_LIMIT' | 'SERVER_BUSY' | 'PLAYSTORE_RATE_LIMIT',
+    public readonly retryAfterSeconds: number,
+    message: string
+  ) {
+    super(message)
+    this.name = 'RateLimitError'
+  }
+}
+
+/**
+ * Structured backend error with a stable code + message.
+ * Used for UI guardrails (e.g. EVENT_DATE_TOO_OLD, BEFORE_AFTER_JOB_IN_PROGRESS).
+ */
+export class ApiResponseError extends Error {
+  constructor(
+    public readonly errorCode: string,
+    message: string,
+    public readonly status?: number
+  ) {
+    super(message)
+    this.name = 'ApiResponseError'
+  }
+}
+
 export interface VerifyTokenResponse {
   valid: boolean
   credits_remaining: number
@@ -45,6 +74,63 @@ export interface SaveApiKeyResponse {
   success: boolean
   message?: string
   masked_key?: string
+}
+
+export interface TestApiKeyResponse {
+  ok: boolean
+  error_code?: string
+  message?: string
+}
+
+/**
+ * Test Google API key immediately (server-side).
+ * Backend may implement either:
+ * - POST /me/api-keys/google/test
+ * - POST /me/api-keys/google-maps/test
+ * This client tries the canonical endpoint first, then falls back.
+ */
+export async function testGoogleApiKey(token: string, apiKey?: string): Promise<TestApiKeyResponse> {
+  const tryUrls = [`${BASE_URL}/me/api-keys/google/test`, `${BASE_URL}/me/api-keys/google-maps/test`]
+  let lastErr: unknown = null
+
+  for (const url of tryUrls) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify(apiKey ? { api_key: apiKey } : {}),
+      })
+
+      if (response.status === 404) {
+        lastErr = new Error('Test endpoint not found')
+        continue
+      }
+      if (response.status === 401) throw new Error('Invalid token')
+      const data: any = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return {
+          ok: false,
+          error_code: data.error_code || data.error || 'TEST_FAILED',
+          message: data.message || data.error || 'API key test failed',
+        }
+      }
+      return {
+        ok: !!(data.ok ?? true),
+        error_code: data.error_code,
+        message: data.message,
+      }
+    } catch (err) {
+      lastErr = err
+    }
+  }
+
+  if (lastErr instanceof Error) {
+    return { ok: false, error_code: 'TEST_ENDPOINT_MISSING', message: lastErr.message }
+  }
+  return { ok: false, error_code: 'TEST_ENDPOINT_MISSING', message: 'Test endpoint not available' }
 }
 
 export async function getApiKeyStatus(token: string): Promise<ApiKeyStatus> {
@@ -225,6 +311,13 @@ export interface ExtractReviewsResponse {
   after_stats?: RatingDistribution
   before_count?: number
   after_count?: number
+  // Guardrail warnings / optional work info (before_after)
+  warning_code?: string
+  warning?: { warning_code: string; message?: string }
+  scanned_reviews_count?: number
+  event_age_days?: number
+  reached_before_window?: boolean
+  reached_after_window?: boolean
 }
 
 export interface Review {
@@ -272,6 +365,13 @@ export interface GenerateReportResponse {
   data_size_bucket?: 'SMALL' | 'LARGE' // Dataset size bucket
   base_credits?: number // Original tier cost (10, 15, or 20)
   credits_used?: number // Final calculated cost (base or base + 10)
+  // Before–After specific (returned by backend for correct header rendering)
+  analysis_mode?: 'bug_hunter' | 'health_check' | 'before_after' | 'diy'
+  before_reviews_count?: number
+  after_reviews_count?: number
+  sample_total?: number
+  event_date?: string
+  window_size?: number
 }
 
 export interface AppData {
@@ -320,6 +420,13 @@ export interface CompareAppsResponse {
 export interface ApiError {
   error: string
   credits_needed?: number
+}
+
+export interface ApiCodedError {
+  error_code?: string
+  message?: string
+  warning_code?: string
+  warning?: { warning_code: string; message?: string }
 }
 
 // Verify token
@@ -405,8 +512,78 @@ export async function extractReviews(
     }
 
     if (response.status === 400) {
-      const error: ApiError = await response.json()
+      const data: any = await response.json().catch(() => ({}))
+      // New backend style: { error_code, message }
+      if (data?.error_code) {
+        throw new ApiResponseError(
+          String(data.error_code),
+          String(data.message || data.error || 'Invalid request'),
+          400
+        )
+      }
+      const error: ApiError = data
       throw new Error(error.error || 'Invalid request')
+    }
+
+    // Handle rate limit errors (429, 409)
+    if (response.status === 429 || response.status === 409) {
+      // Prefer explicit backend hint, otherwise fall back to Retry-After header, otherwise 120s.
+      const retryAfterHeader = response.headers.get('retry-after')
+      const retryAfterFromHeader = retryAfterHeader ? parseInt(retryAfterHeader, 10) : NaN
+
+      try {
+        const errorData: any = await response.json().catch(() => ({}))
+        console.warn('⚠️ Rate limit response body:', errorData)
+
+        // New backend style for specific guardrails (no retry_after_seconds):
+        // { error_code: "BEFORE_AFTER_JOB_IN_PROGRESS", message: "..." }
+        if (errorData?.error_code) {
+          throw new ApiResponseError(
+            String(errorData.error_code),
+            String(errorData.message || errorData.error || 'Too many requests'),
+            response.status
+          )
+        }
+
+        // Accept multiple backend shapes:
+        // - { error: "RATE_LIMIT", retry_after_seconds: 90 }
+        // - { error: "RATE_LIMIT", retry_after: 90 }
+        // - { code: "RATE_LIMIT", retry_after_seconds: 90 }
+        const rawType = (errorData?.error || errorData?.code || errorData?.type) as string | undefined
+        const rawRetry =
+          errorData?.retry_after_seconds ??
+          errorData?.retry_after ??
+          errorData?.retryAfterSeconds
+
+        const retryAfterSeconds =
+          typeof rawRetry === 'number'
+            ? rawRetry
+            : typeof rawRetry === 'string'
+              ? parseInt(rawRetry, 10)
+              : Number.isFinite(retryAfterFromHeader)
+                ? retryAfterFromHeader
+                : 120
+
+        const errorType: 'RATE_LIMIT' | 'SERVER_BUSY' | 'PLAYSTORE_RATE_LIMIT' =
+          rawType === 'SERVER_BUSY' || rawType === 'PLAYSTORE_RATE_LIMIT' || rawType === 'RATE_LIMIT'
+            ? rawType
+            : 'RATE_LIMIT'
+
+        const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60))
+        const msg =
+          errorType === 'PLAYSTORE_RATE_LIMIT'
+            ? `Play Store is rate-limiting requests. Try again in ~${minutes} minute(s).`
+            : errorType === 'SERVER_BUSY'
+              ? `Server is busy. Try again in ~${minutes} minute(s).`
+              : `Rate limit exceeded. Try again in ~${minutes} minute(s).`
+
+        throw new RateLimitError(errorType, retryAfterSeconds, msg)
+      } catch (parseError) {
+        if (parseError instanceof RateLimitError) throw parseError
+        if (parseError instanceof ApiResponseError) throw parseError
+        const fallbackSeconds = Number.isFinite(retryAfterFromHeader) ? retryAfterFromHeader : 120
+        throw new RateLimitError('RATE_LIMIT', fallbackSeconds, 'Rate limit exceeded. Please wait before trying again.')
+      }
     }
 
     if (response.status === 404) {
@@ -732,6 +909,9 @@ export interface YouTubePainPointMinerDataResponse {
   videos?: YouTubeVideo[]
   comments?: YouTubeComment[]
   csv_data?: YouTubePainPointComment[]
+  // Some backends may return TrendSpotter-style keys
+  comments_csv_data?: YouTubeComment[]
+  videos_csv_data?: YouTubeVideo[]
   stats: {
     videos_found?: number
     comments_collected: number
@@ -848,14 +1028,54 @@ export async function extractYouTubePainPointMinerData(
     }
     
     const data = await response.json()
-    
+
+    const isVideoRow = (row: any) =>
+      !!row &&
+      (row.Video_Title !== undefined ||
+        row.Channel_Name !== undefined ||
+        row.Views !== undefined ||
+        row.title !== undefined ||
+        row.channel !== undefined ||
+        row.channelTitle !== undefined)
+
+    const isCommentRow = (row: any) =>
+      !!row &&
+      (row.Comment_Text !== undefined ||
+        row.comment_text !== undefined ||
+        row.text !== undefined ||
+        row.Comment !== undefined)
+
+    const pickArray = (candidates: any[], predicate: (row: any) => boolean) => {
+      for (const cand of candidates) {
+        if (!Array.isArray(cand) || cand.length === 0) continue
+        if (cand.some(predicate)) return cand
+      }
+      return []
+    }
+
+    const rawVideos = pickArray([data.videos, data.videos_csv_data, data.csv_data], isVideoRow)
+    const rawComments = pickArray(
+      [data.comments, data.comments_data, data.comments_csv_data, data.commentsCsvData, data.csv_data],
+      isCommentRow
+    )
+
+    const rawPainPointCsv = Array.isArray(data.csv_data) ? data.csv_data : []
+    const painPointCsvLooksLikeComments = rawPainPointCsv.some(isCommentRow)
+
     return {
-      videos: data.videos || [],
-      comments: data.comments || data.comments_data || [],
-      csv_data: data.csv_data || [],
+      videos: rawVideos,
+      videos_csv_data: Array.isArray(data.videos_csv_data) ? data.videos_csv_data : undefined,
+      comments: rawComments,
+      comments_csv_data: Array.isArray(data.comments_csv_data) ? data.comments_csv_data : undefined,
+      // Keep `csv_data` for backward compatibility: if it looks like comment rows, expose it; otherwise empty
+      csv_data: painPointCsvLooksLikeComments ? rawPainPointCsv : [],
       stats: {
         videos_found: data.stats?.videos_found || (mode === 'video' ? 1 : 0),
-        comments_collected: data.stats?.comments_collected || data.comments?.length || data.comments_data?.length || 0,
+        comments_collected:
+          data.stats?.comments_collected ||
+          (Array.isArray(rawComments) ? rawComments.length : 0) ||
+          (painPointCsvLooksLikeComments ? rawPainPointCsv.length : 0) ||
+          0,
       },
       mode: data.mode || mode,
       video_title: data.video_title,
@@ -916,15 +1136,42 @@ export async function generateYouTubePainPointReport(
       comment_volume: requestBody.comment_volume,
     })
     
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestBody),
-    })
+    let response: Response
+    try {
+      // Try with mode: 'cors' explicitly to get better error messages
+      response = await fetch(url, {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody),
+      })
+    } catch (fetchError: any) {
+      // Handle CORS errors specifically
+      if (fetchError.message?.includes('CORS') || fetchError.message?.includes('Access-Control') || fetchError.name === 'TypeError') {
+        console.error('❌ [Pain Point Miner] CORS/Network Error:', {
+          url,
+          error: fetchError.message,
+          name: fetchError.name,
+          stack: fetchError.stack,
+        })
+        console.error('💡 [Pain Point Miner] Troubleshooting steps:')
+        console.error('   1. Hard refresh: Ctrl+Shift+R (Windows) or Cmd+Shift+R (Mac)')
+        console.error('   2. Clear browser cache: DevTools → Network → Right-click → Clear cache')
+        console.error('   3. Test in Incognito/Private mode')
+        console.error('   4. Check if backend is running and CORS is configured')
+        throw new Error(`Network/CORS error: ${fetchError.message}. The backend may not be sending CORS headers. Try hard refresh (Ctrl+Shift+R) or test in Incognito mode.`)
+      }
+      throw fetchError
+    }
     
     console.log('🔍 [Pain Point Miner] Response status:', response.status)
+    console.log('🔍 [Pain Point Miner] Response headers:', {
+      'access-control-allow-origin': response.headers.get('access-control-allow-origin'),
+      'access-control-allow-methods': response.headers.get('access-control-allow-methods'),
+    })
 
     if (response.status === 401) {
       throw new Error('Invalid token. Please log in again.')
@@ -1066,7 +1313,21 @@ export async function extractYouTubeContentDNAData(
       const errorText = await response.text()
       throw new Error(`Extraction failed (${response.status}): ${errorText || 'Unknown error'}`)
     }
-    return response.json()
+    const data = await response.json()
+    
+    // Debug: Log response structure
+    console.log('🔍 [Content DNA API] Response structure:', {
+      hasVideosData: !!data.videos_data,
+      videosDataLength: data.videos_data?.length,
+      hasCsvData: !!data.csv_data,
+      csvDataLength: data.csv_data?.length,
+      hasVideos: !!(data as any).videos,
+      videosLength: (data as any).videos?.length,
+      stats: data.stats,
+      responseKeys: Object.keys(data)
+    })
+    
+    return data
   } catch (err) {
     if (err instanceof TypeError && err.message.includes('fetch')) {
       throw new Error(`Network error: ${err.message}. Please check your connection.`)

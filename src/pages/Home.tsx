@@ -84,12 +84,12 @@ export function Home({ onNavigate }: HomeProps) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-16">
           {/* 📱 Play Store Intelligence Card */}
           <div className="bg-[#1a1d29] border border-white/10 rounded-xl p-6 hover:border-blue-500/30 transition-all shadow-lg hover:shadow-blue-500/20 flex flex-col h-full">
-            <div className="flex flex-col flex-1">
-              <div className="space-y-5 flex-1">
-                <div className="w-12 h-12 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
-                  <Smartphone className="w-6 h-6 text-blue-400" />
-                </div>
-                
+          <div className="flex flex-col flex-1">
+            <div className="space-y-5 flex-1">
+              <div className="w-12 h-12 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+                <Smartphone className="w-6 h-6 text-blue-400" />
+              </div>
+
                 <div>
                   <h3 className="text-xl font-semibold text-white mb-2">📱 Play Store Intelligence</h3>
                   <p className="text-sm text-gray-300 leading-relaxed mb-4">
@@ -97,55 +97,55 @@ export function Home({ onNavigate }: HomeProps) {
                   </p>
                 </div>
 
-                <ul className="space-y-2.5 text-sm text-gray-300">
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+              <ul className="space-y-2.5 text-sm text-gray-300">
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Identify top bugs & crashes from reviews</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-blue-400 mt-0.5">•</span>
                     <span>Track feature requests & unmet needs</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Benchmark competitors and category leaders</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Measure impact of app updates over time</span>
-                  </li>
-                </ul>
-              </div>
+                </li>
+              </ul>
+            </div>
 
               <div className="flex flex-col gap-2.5 pt-6 mt-auto border-t border-white/10">
-                <Button
-                  onClick={() => onNavigate?.('Play Store', 'Single App Auditor')}
-                  variant="outline"
+              <Button
+                onClick={() => onNavigate?.('Play Store', 'Single App Auditor')}
+                variant="outline"
                   className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent"
-                >
-                  <Bug className="w-4 h-4 mr-2" />
+              >
+                <Bug className="w-4 h-4 mr-2" />
                   <span className="text-white">Audit a single app</span>
-                </Button>
-                <Button
-                  onClick={() => onNavigate?.('Play Store', 'App Comparator')}
-                  variant="outline"
+              </Button>
+              <Button
+                onClick={() => onNavigate?.('Play Store', 'App Comparator')}
+                variant="outline"
                   className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent"
-                >
-                  <GitCompare className="w-4 h-4 mr-2" />
+              >
+                <GitCompare className="w-4 h-4 mr-2" />
                   <span className="text-white">Compare apps</span>
-                </Button>
-              </div>
+              </Button>
             </div>
           </div>
+        </div>
 
           {/* 🎥 YouTube Intelligence Card */}
           <div className="bg-[#1a1d29] border border-white/10 rounded-xl p-6 hover:border-blue-500/30 transition-all shadow-lg hover:shadow-blue-500/20 flex flex-col h-full">
-            <div className="flex flex-col flex-1">
-              <div className="space-y-5 flex-1">
-                <div className="w-12 h-12 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
-                  <Play className="w-6 h-6 text-blue-400" fill="currentColor" />
-                </div>
-                
+          <div className="flex flex-col flex-1">
+            <div className="space-y-5 flex-1">
+              <div className="w-12 h-12 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+                <Play className="w-6 h-6 text-blue-400" fill="currentColor" />
+              </div>
+
                 <div>
                   <h3 className="text-xl font-semibold text-white mb-2">🎥 YouTube Intelligence</h3>
                   <p className="text-sm text-gray-300 leading-relaxed mb-4">
@@ -153,63 +153,63 @@ export function Home({ onNavigate }: HomeProps) {
                   </p>
                 </div>
 
-                <ul className="space-y-2.5 text-sm text-gray-300">
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+              <ul className="space-y-2.5 text-sm text-gray-300">
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Spot viral themes and content formats early</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-blue-400 mt-0.5">•</span>
                     <span>Extract user complaints from comments</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Understand creator strategies & content DNA</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Track emerging narratives before they peak</span>
-                  </li>
-                </ul>
-              </div>
+                </li>
+              </ul>
+            </div>
 
               <div className="flex flex-col gap-2.5 pt-6 mt-auto border-t border-white/10">
-                <Button
-                  onClick={() => onNavigate?.('YouTube', 'Trend Spotter')}
-                  variant="outline"
+              <Button
+                onClick={() => onNavigate?.('YouTube', 'Trend Spotter')}
+                variant="outline"
                   className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent"
-                >
-                  <TrendingUp className="w-4 h-4 mr-2" />
+              >
+                <TrendingUp className="w-4 h-4 mr-2" />
                   <span className="text-white">Spot trends</span>
-                </Button>
-                <Button
-                  onClick={() => onNavigate?.('YouTube', 'Pain Point Miner')}
-                  variant="outline"
+              </Button>
+              <Button
+                onClick={() => onNavigate?.('YouTube', 'Pain Point Miner')}
+                variant="outline"
                   className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent"
-                >
-                  <MessageSquare className="w-4 h-4 mr-2" />
+              >
+                <MessageSquare className="w-4 h-4 mr-2" />
                   <span className="text-white">Mine pain points</span>
-                </Button>
-                <Button
-                  onClick={() => onNavigate?.('YouTube', 'Content DNA Mapper')}
-                  variant="outline"
+              </Button>
+              <Button
+                onClick={() => onNavigate?.('YouTube', 'Content DNA Mapper')}
+                variant="outline"
                   className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent"
-                >
-                  <Dna className="w-4 h-4 mr-2" />
+              >
+                <Dna className="w-4 h-4 mr-2" />
                   <span className="text-white">Map content DNA</span>
-                </Button>
-              </div>
+              </Button>
             </div>
           </div>
+        </div>
 
           {/* 📍 Google Maps Intelligence Card */}
           <div className="bg-[#1a1d29] border border-white/10 rounded-xl p-6 hover:border-blue-500/30 transition-all shadow-lg hover:shadow-blue-500/20 flex flex-col h-full">
-            <div className="flex flex-col flex-1">
-              <div className="space-y-5 flex-1">
-                <div className="w-12 h-12 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
-                  <MapPin className="w-6 h-6 text-blue-400" />
-                </div>
-                
+          <div className="flex flex-col flex-1">
+            <div className="space-y-5 flex-1">
+              <div className="w-12 h-12 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+                <MapPin className="w-6 h-6 text-blue-400" />
+              </div>
+
                 <div>
                   <h3 className="text-xl font-semibold text-white mb-2">📍 Google Maps Intelligence</h3>
                   <p className="text-sm text-gray-300 leading-relaxed mb-4">
@@ -217,36 +217,36 @@ export function Home({ onNavigate }: HomeProps) {
                   </p>
                 </div>
 
-                <ul className="space-y-2.5 text-sm text-gray-300">
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+              <ul className="space-y-2.5 text-sm text-gray-300">
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Map supply and competitor density by area</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-blue-400 mt-0.5">•</span>
                     <span>Identify underserved neighborhoods</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Compare locations visually</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-blue-400 mt-0.5">•</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400 mt-0.5">•</span>
                     <span>Discover expansion and opportunity zones</span>
-                  </li>
-                </ul>
-              </div>
+                </li>
+              </ul>
+            </div>
 
               <div className="flex flex-col gap-2.5 pt-6 mt-auto border-t border-white/10">
-                <Button
-                  onClick={() => onNavigate?.('Google Maps', 'Market Mapper')}
-                  variant="outline"
+              <Button
+                onClick={() => onNavigate?.('Google Maps', 'Market Mapper')}
+                variant="outline"
                   className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent"
-                >
-                  <Map className="w-4 h-4 mr-2" />
+              >
+                <Map className="w-4 h-4 mr-2" />
                   <span className="text-white">Map a market</span>
-                </Button>
-              </div>
+              </Button>
+            </div>
             </div>
           </div>
         </div>

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { MessageSquare, Download, Rocket, CheckCircle, Loader2, Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn, markdownToHtmlDocument } from '@/lib/utils'
 import { marked } from 'marked'
 import { useAuth } from '@/contexts/AuthContext'
 import { getLowCreditWarning, hasEnoughCredits, isZeroCredits, isLowCredits, CREDIT_TIERS, estimateCredits, getExactCreditEstimate, formatCreditsUsed, DataSizeBucket, ReportType } from '@/lib/credits'
@@ -77,8 +77,7 @@ export function PainPointMiner() {
   // Report preview state
   const [reportStatus, setReportStatus] = useState<'extracted' | 'preview' | 'full'>('extracted')
   const [previewJson, setPreviewJson] = useState<PreviewJson | null>(null)
-  const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['executive-summary', 'sentiment-breakdown']))
+  // ReportPreview manages its own confirmation modal + accordion state
   
   // Step 6: Report data
   const [reportHtml, setReportHtml] = useState<string | null>(null)
@@ -168,6 +167,16 @@ export function PainPointMiner() {
 
     setError(null)
     setIsExtracting(true)
+    
+    // Clear old data when starting a new extraction
+    setExtractedVideos([])
+    setExtractedComments([])
+    setExtractionStats(null)
+    setPreviewJson(null)
+    setReportStatus('extracted')
+    setReportHtml(null)
+    setReportResponse(null)
+    setCreditBreakdown(null)
 
     try {
       // Save key if user provided a new one and wants to save it
@@ -199,20 +208,130 @@ export function PainPointMiner() {
         timeframeNum,
         region
       )
+
+      const normalizeVideo = (v: any): YouTubeVideo => {
+        const videoId = String(v?.Video_ID ?? v?.video_id ?? v?.id ?? '').trim()
+        const url =
+          String(v?.Video_URL ?? v?.video_url ?? v?.url ?? '').trim() ||
+          (videoId ? `https://youtube.com/watch?v=${videoId}` : '')
+
+        // Parse numeric fields with more comprehensive fallbacks
+        const parseNumber = (val: any, fallback = 0): number => {
+          if (val === null || val === undefined) return fallback
+          const num = typeof val === 'string' ? parseFloat(val.replace(/[^\d.-]/g, '')) : Number(val)
+          return Number.isFinite(num) && num >= 0 ? num : fallback
+        }
+
+        // Check for Views with many variations
+        const views = parseNumber(
+          v?.Views ?? v?.views ?? v?.view_count ?? v?.viewCount ?? v?.View_Count ?? 0
+        )
+
+        // Check for Subscribers (needed for viral score calculation)
+        const subscribers = parseNumber(
+          v?.Subscribers ?? v?.subscribers ?? v?.subscriber_count ?? v?.subscriberCount ?? 0
+        )
+
+        // Check for Viral_Score with many variations
+        let viralScore = parseNumber(
+          v?.Viral_Score ?? v?.viral_score ?? v?.viralScore ?? v?.ViralScore ?? 0
+        )
+        
+        // Fallback: Calculate viral score if not provided (views / subscribers)
+        if (viralScore === 0 && views > 0 && subscribers > 0) {
+          viralScore = Math.round((views / subscribers) * 100) / 100 // Round to 2 decimals
+          console.log(`📊 [Pain Point Miner] Calculated viral score: ${views} / ${subscribers} = ${viralScore}`)
+        } else if (viralScore === 0 && views > 0) {
+          console.log(`⚠️ [Pain Point Miner] Cannot calculate viral score: views=${views}, subscribers=${subscribers}`)
+        }
+
+        // Check for Days_Ago with many variations
+        let daysAgo = parseNumber(
+          v?.Days_Ago ?? v?.days_ago ?? v?.daysAgo ?? v?.DaysAgo ?? v?.days_ago_published ?? 0
+        )
+        
+        // Fallback: Calculate days ago from published date if not provided
+        if (daysAgo === 0) {
+          const publishedDateStr = v?.Published_Date ?? v?.published_date ?? v?.publishedAt ?? v?.published_at ?? v?.published ?? ''
+          if (publishedDateStr) {
+            try {
+              const publishedDate = new Date(publishedDateStr)
+              if (!isNaN(publishedDate.getTime())) {
+                const now = new Date()
+                const diffTime = Math.abs(now.getTime() - publishedDate.getTime())
+                daysAgo = Math.floor(diffTime / (1000 * 60 * 60 * 24))
+                console.log(`📅 [Pain Point Miner] Calculated days ago: ${publishedDateStr} → ${daysAgo} days`)
+              } else {
+                console.log(`⚠️ [Pain Point Miner] Invalid date format: ${publishedDateStr}`)
+              }
+            } catch (e) {
+              console.log(`⚠️ [Pain Point Miner] Date parsing error for "${publishedDateStr}":`, e)
+            }
+          } else {
+            console.log(`⚠️ [Pain Point Miner] No published date found in video data. Available keys:`, Object.keys(v || {}))
+          }
+        }
+
+        // Check for Likes
+        const likes = parseNumber(
+          v?.Likes ?? v?.likes ?? v?.like_count ?? v?.likeCount ?? 0
+        )
+
+        // Check for Comments
+        const comments = parseNumber(
+          v?.Comments ?? v?.comments ?? v?.comment_count ?? v?.commentCount ?? 0
+        )
+
+        return {
+          Video_Title: String(v?.Video_Title ?? v?.Title ?? v?.video_title ?? v?.title ?? 'N/A'),
+          Channel_Name: String(v?.Channel_Name ?? v?.Channel ?? v?.channel_name ?? v?.channelTitle ?? v?.channel ?? 'N/A'),
+          Views: views,
+          Subscribers: subscribers,
+          Viral_Score: viralScore,
+          Published_Date: String(v?.Published_Date ?? v?.published_date ?? v?.publishedAt ?? v?.published_at ?? ''),
+          Days_Ago: daysAgo,
+          Likes: likes,
+          Comments: comments,
+          Video_URL: url,
+        }
+      }
+
+      const normalizeComment = (c: any, fallbackTitle?: string, fallbackUrl?: string) => {
+        const videoId = String(c?.Video_ID ?? c?.video_id ?? '').trim()
+        const url =
+          String(c?.Video_URL ?? c?.video_url ?? '').trim() ||
+          (fallbackUrl ? fallbackUrl : videoId ? `https://youtube.com/watch?v=${videoId}` : '')
+
+        return {
+          Comment_Text: String(c?.Comment_Text ?? c?.comment_text ?? c?.text ?? c?.Comment ?? ''),
+          Likes: Number(c?.Likes ?? c?.likes ?? 0) || 0,
+          Video_Title: String(c?.Video_Title ?? c?.video_title ?? c?.Video ?? c?.video ?? fallbackTitle ?? 'Unknown'),
+          Video_URL: url,
+        }
+      }
       
       if (selectedMode === 'topic') {
         // Topic mode: extract videos and comments
-        setExtractedVideos(response.videos || [])
-        // Store comments from free extraction (convert Video_ID to Video_URL format if needed)
-        const commentsWithUrls = (response.comments || []).map(comment => ({
-          Comment_Text: comment.Comment_Text,
-          Likes: comment.Likes,
-          Video_Title: comment.Video_Title || 'Unknown',
-          Video_URL: comment.Video_URL || `https://youtube.com/watch?v=${comment.Video_ID || ''}`,
-        }))
+        // Prefer videos_csv_data (properly formatted) over videos (may be incomplete)
+        const rawVideos = response.videos_csv_data || response.videos || []
+        console.log('🔍 [Pain Point Miner] Raw video data sample:', rawVideos[0])
+        console.log('🔍 [Pain Point Miner] Using source:', response.videos_csv_data ? 'videos_csv_data' : 'videos')
+        const normalizedVideos = rawVideos.map(normalizeVideo)
+        console.log('✅ [Pain Point Miner] Normalized video sample:', normalizedVideos[0])
+        setExtractedVideos(normalizedVideos)
+
+        // Prefer explicit comment arrays; fall back to `csv_data` (some backends use it for comment rows)
+        const rawComments: any[] =
+          (response.comments && response.comments.length > 0)
+            ? response.comments
+            : (response.csv_data && response.csv_data.length > 0)
+              ? response.csv_data
+              : []
+
+        const commentsWithUrls = rawComments.map(c => normalizeComment(c))
         setExtractedComments(commentsWithUrls)
         setExtractionStats({
-          videos_found: response.stats.videos_found || response.videos?.length || 0,
+          videos_found: response.stats.videos_found || normalizedVideos.length || 0,
           comments_collected: response.stats.comments_collected,
           topic: topic.trim(),
           timeframe: timeframeNum || 0,
@@ -225,7 +344,7 @@ export function PainPointMiner() {
         setReportStatus('extracted')
       } else {
         // Video mode: single video with comments
-        setExtractedVideos([{
+        setExtractedVideos([normalizeVideo({
           Video_Title: response.video_title || 'Unknown Video',
           Video_ID: videoUrl.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/)?.[1] || '',
           Channel_Name: response.video_channel || 'Single Video',
@@ -236,15 +355,19 @@ export function PainPointMiner() {
           Viral_Score: 0,
           Days_Ago: 0,
           Video_URL: videoUrl.trim(),
-        }])
+        })])
         
         // Store comments from extraction
-        const commentsWithUrls = (response.comments || []).map(comment => ({
-          Comment_Text: comment.Comment_Text,
-          Likes: comment.Likes,
-          Video_Title: response.video_title || 'Unknown Video',
-          Video_URL: videoUrl.trim(),
-        }))
+        const rawComments: any[] =
+          (response.comments && response.comments.length > 0)
+            ? response.comments
+            : (response.csv_data && response.csv_data.length > 0)
+              ? response.csv_data
+              : []
+
+        const commentsWithUrls = rawComments.map(c =>
+          normalizeComment(c, response.video_title || 'Unknown Video', videoUrl.trim())
+        )
         setExtractedComments(commentsWithUrls)
         setExtractionStats({
           videos_found: 1, // Single video
@@ -278,48 +401,36 @@ export function PainPointMiner() {
     }
   }
 
-  const handleGenerateReport = () => {
-    if (!token) return
-    if (selectedMode === 'topic' && !extractedVideos.length) return
-    setShowConfirmModal(true)
-  }
-
   const confirmGenerateReport = async () => {
     if (!token) {
-      setShowConfirmModal(false)
       return
     }
     
     // For topic mode, require extracted videos. For video mode, we can proceed without extraction
     if (selectedMode === 'topic' && !extractedVideos.length) {
-      setShowConfirmModal(false)
       return
     }
 
     if (!hasEnoughCredits(credits, 'DEEP')) {
       setError(`Insufficient credits. Need ${CREDIT_TIERS.DEEP.credits} credits (you have ${credits}).`)
-      setShowConfirmModal(false)
       return
     }
 
     // Validation based on mode
     if (selectedMode === 'topic' && !topic.trim()) {
       setError('Please enter a topic/product name')
-      setShowConfirmModal(false)
       return
     }
     
     if (selectedMode === 'video') {
       if (!videoUrl.trim()) {
         setError('Please enter a YouTube video URL')
-        setShowConfirmModal(false)
         return
       }
       // Validate video URL format
       const videoUrlPattern = /(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/
       if (!videoUrlPattern.test(videoUrl.trim())) {
         setError('Please enter a valid YouTube video URL (e.g., https://www.youtube.com/watch?v=... or https://youtu.be/...)')
-        setShowConfirmModal(false)
         return
       }
     }
@@ -327,13 +438,11 @@ export function PainPointMiner() {
     const commentVolumeNum = parseInt(commentVolume, 10)
     if (isNaN(commentVolumeNum) || commentVolumeNum < 100 || commentVolumeNum > 2000) {
       setError('Comment volume must be between 100 and 2000')
-      setShowConfirmModal(false)
       return
     }
 
     setError(null)
     setIsGenerating(true)
-    setShowConfirmModal(false)
 
     try {
       // Use saved key if available, otherwise use user-entered key
@@ -391,7 +500,23 @@ export function PainPointMiner() {
       })
       
       setReportResponse(response)
-      setReportHtml(response.report)
+      const html = markdownToHtmlDocument(
+        response.report,
+        `BlitzResearch YouTube Pain Point Report`,
+        {
+          badgeTitle: '💬 YOUTUBE PAIN POINT REPORT',
+          rows: [
+            { label: 'Mode', value: selectedMode === 'topic' ? 'Topic' : 'Single video' },
+            { label: 'Topic', value: selectedMode === 'topic' ? (topic.trim() || '—') : '—' },
+            { label: 'Video URL', value: selectedMode === 'video' ? (videoUrl.trim() || '—') : '—' },
+            { label: 'Comments Analyzed', value: String((response.stats?.comments_analyzed ?? extractedComments.length).toLocaleString()) },
+            { label: 'Pain Points Found', value: String(response.stats?.pain_points_found ?? 0) },
+            { label: 'Avg Likes', value: String(response.stats?.avg_likes?.toFixed(1) ?? '0.0') },
+          ],
+          footerText: 'Professional pain point analysis report generated using BlitzResearch',
+        }
+      )
+      setReportHtml(html)
       setCredits(response.credits_remaining)
       setReportStatus('full')
     } catch (err) {
@@ -1055,8 +1180,8 @@ export function PainPointMiner() {
                           <td className="px-4 py-3 text-sm text-gray-700 max-w-xs truncate">{row.Video_Title || 'N/A'}</td>
                           <td className="px-4 py-3 text-sm text-gray-700">{row.Channel_Name || 'N/A'}</td>
                           <td className="px-4 py-3 text-sm text-gray-700">{(row.Views || 0).toLocaleString()}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{row.Viral_Score || 0}x</td>
-                          <td className="px-4 py-3 text-sm text-gray-700">{row.Days_Ago || 'N/A'}</td>
+                          <td className="px-4 py-3 text-sm text-gray-700">{(row.Viral_Score ?? 0)}x</td>
+                          <td className="px-4 py-3 text-sm text-gray-700">{(row.Days_Ago ?? 'N/A')}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1104,11 +1229,20 @@ export function PainPointMiner() {
           previewJson={previewJson}
           reportStatus={reportStatus}
           reportHtml={reportHtml}
-          onDownloadCSV={() => {
-            handleDownloadVideoListCSV()
-            handleDownloadCommentsCSV()
-          }}
-          onGenerateReport={handleGenerateReport}
+          onDownloadCSV={handleDownloadVideoListCSV}
+          downloadCsvLabel="Download videos CSV"
+          extraCsvActions={
+            <Button
+              onClick={handleDownloadCommentsCSV}
+              size="sm"
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+              disabled={extractedComments.length === 0 && (!reportResponse || !reportResponse.csv_data || reportResponse.csv_data.length === 0)}
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Download comments CSV
+            </Button>
+          }
+          onGenerateReport={confirmGenerateReport}
           onDownloadPDF={() => {
             if (reportHtml) {
               const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' })
@@ -1131,19 +1265,6 @@ export function PainPointMiner() {
           isGenerating={isGenerating}
           canGenerate={extractedComments.length > 0 && !isZeroCredits(credits) && hasEnoughCredits(credits, 'DEEP')}
           toolConfig={painPointMinerConfig}
-          showConfirmModal={showConfirmModal}
-          onConfirmGenerate={confirmGenerateReport}
-          onCancelGenerate={() => setShowConfirmModal(false)}
-          expandedSections={expandedSections}
-          onToggleSection={(sectionId) => {
-            const newExpanded = new Set(expandedSections)
-            if (newExpanded.has(sectionId)) {
-              newExpanded.delete(sectionId)
-            } else {
-              newExpanded.add(sectionId)
-            }
-            setExpandedSections(newExpanded)
-          }}
         />
       )}
 
@@ -1215,7 +1336,7 @@ export function PainPointMiner() {
                   return (
                     <>
                       <Button
-                        onClick={handleGenerateReport}
+                        onClick={confirmGenerateReport}
                         disabled={!canGenerate || isGenerating || !!reportHtml}
                         className="w-full bg-red-500 hover:bg-red-600 text-white disabled:opacity-50"
                       >
@@ -1271,13 +1392,19 @@ export function PainPointMiner() {
                         </div>
                       )}
                       {isZeroCredits(credits) && (
-                        <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                          Top up credits
+                        <Button
+                          onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                          className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                        >
+                          Add credits
                         </Button>
                       )}
                       {isLowCredits(credits) && !isZeroCredits(credits) && canGenerate && (
-                        <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                          Top up credits
+                        <Button
+                          onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                          className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                        >
+                          Add credits
                         </Button>
                       )}
                       {/* Credits Used - only after generation */}

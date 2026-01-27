@@ -1205,13 +1205,19 @@ export function SingleAppAuditor({ navigationContext }: SingleAppAuditorProps = 
                       </div>
                     )}
                     {isZeroCredits(credits) && (
-                      <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                        Top up credits
+                      <Button
+                        onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                        className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                      >
+                        Add credits
                       </Button>
                     )}
                     {isLowCredits(credits) && !isZeroCredits(credits) && hasEnoughCredits(credits, getReportType()) && (
-                      <Button className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1">
-                        Top up credits
+                      <Button
+                        onClick={() => window.open('https://example.com/add-credits', '_blank')}
+                        className="w-full mt-2 bg-blue-500 hover:bg-blue-600 text-white text-xs py-1"
+                      >
+                        Add credits
                       </Button>
                     )}
                   </>
@@ -1237,7 +1243,7 @@ export function SingleAppAuditor({ navigationContext }: SingleAppAuditorProps = 
                     {creditEstimate && creditEstimate.bucket === 'LARGE' && creditBreakdown.data_size_bucket === 'SMALL' && (
                       <div className="mt-2 text-xs text-amber-600 italic">
                         Note: Backend processed as SMALL dataset ({creditBreakdown.credits_used} credits) instead of estimated LARGE ({estimatedCredits} credits)
-                      </div>
+              </div>
                     )}
                   </div>
                 )}

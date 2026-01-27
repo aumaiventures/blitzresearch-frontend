@@ -148,14 +148,26 @@ export function Login({ onLogin }: LoginProps) {
             </Button>
 
             {/* Helper Text */}
-            <div className="text-center text-sm text-gray-300 pt-2">
-              Where do I get my token?{' '}
-              <button
-                type="button"
-                className="text-blue-400 hover:text-blue-300 underline underline-offset-2 transition-colors"
-              >
-                Contact support
-              </button>
+            <div className="text-center text-sm text-gray-300 pt-2 space-y-2">
+              <div>
+                Where do I get my token?{' '}
+                <a
+                  href="mailto:blitzresearch.help@gmail.com"
+                  className="text-blue-400 hover:text-blue-300 underline underline-offset-2 transition-colors"
+                >
+                  Contact support
+                </a>
+              </div>
+              <div>
+                <a
+                  href="https://blitzresearch.netlify.app/landingpage.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-blue-400 hover:text-blue-300 underline underline-offset-2 transition-colors"
+                >
+                  Visit our website
+                </a>
+              </div>
             </div>
           </form>
         </div>
