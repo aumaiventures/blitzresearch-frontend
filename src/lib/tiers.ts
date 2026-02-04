@@ -27,6 +27,7 @@ export type ReportType = 'QUICK' | 'STANDARD' | 'DEEP'
 export interface UserPlan {
   tier: UserTier // Effective tier (FREE if expired)
   credits_balance: number
+  email?: string // User's primary email
   entitlements: Entitlements
   expiry_date?: string | null // tier_expires_at from backend
   tier_expired?: boolean // true if tier has expired
@@ -166,5 +167,12 @@ export function getFreeReportUsage(plan: UserPlan | null): string | null {
   const usage = plan.entitlements.usage.ai_quick_reports || 0
   const limit = plan.entitlements.limits.ai_quick_reports || 0
   return `${usage}/${limit} used`
+}
+
+/**
+ * Check if user is on PRO tier
+ */
+export function isProTier(plan: UserPlan | null): boolean {
+  return plan?.tier === 'PRO'
 }
 

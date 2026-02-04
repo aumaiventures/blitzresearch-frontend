@@ -39,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUserPlan({
         tier: plan.tier, // Effective tier (already adjusted by backend if expired)
         credits_balance: plan.credits_balance,
+        email: plan.email, // User's primary email
         entitlements: {
           features: plan.entitlements.features || {},
           allowed_report_types: plan.entitlements.allowed_report_types || ['QUICK'],

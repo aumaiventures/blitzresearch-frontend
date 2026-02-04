@@ -17,8 +17,11 @@ import { ContentDNAMapper } from '@/pages/youtube/ContentDNAMapper'
 import { MarketMapper } from '@/pages/googlemaps/MarketMapper'
 import { Settings } from '@/pages/Settings'
 import { PlanBilling } from '@/pages/PlanBilling'
+import { Schedules } from '@/pages/Schedules'
 import { useAuth } from '@/contexts/AuthContext'
 import { hasGoogleApiKey } from '@/lib/api'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import type { NavigateEventDetail } from '@/lib/navigation'
 
 interface NavigationContext {
   decisionText?: string
@@ -72,6 +75,24 @@ export function AppShell() {
   const [activeNestedNav, setActiveNestedNav] = useState<string | null>(null)
   const [navigationContext, setNavigationContext] = useState<NavigationContext | null>(null)
   const [showApiKeyModal, setShowApiKeyModal] = useState(false)
+
+  // Global navigation event listener (for non-router navigation)
+  useEffect(() => {
+    const onNavigate = (evt: Event) => {
+      const e = evt as CustomEvent<NavigateEventDetail>
+      if (!e.detail?.mainNav) return
+      setActiveMainNav(e.detail.mainNav)
+      setActiveNestedNav(e.detail.nestedNav ?? null)
+      if (e.detail.context) {
+        setNavigationContext(e.detail.context)
+      } else {
+        setNavigationContext(null)
+      }
+    }
+
+    window.addEventListener('blitz:navigate', onNavigate as EventListener)
+    return () => window.removeEventListener('blitz:navigate', onNavigate as EventListener)
+  }, [])
 
   // Check if user needs to see API key reminder
   useEffect(() => {
@@ -292,6 +313,13 @@ export function AppShell() {
       }
       if (activeNestedNav === 'API Keys') {
         return <Settings />
+      }
+      if (activeNestedNav === 'Schedules') {
+        return (
+          <ErrorBoundary>
+            <Schedules />
+          </ErrorBoundary>
+        )
       }
       // Default to Plan & Billing if no nested nav
       return <PlanBilling />

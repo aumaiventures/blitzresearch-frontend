@@ -16,7 +16,7 @@ export interface UserFriendlyError {
   message: string
   cta?: {
     label: string
-    action: 'upgrade' | 'buy_credits' | 'retry' | 'close'
+    action: 'upgrade' | 'buy_credits' | 'retry' | 'close' | 'upgrade_landing' | 'view_schedules'
   }
 }
 
@@ -56,6 +56,11 @@ export enum ErrorCode {
   EVENT_DATE_TOO_OLD = 'EVENT_DATE_TOO_OLD',
   BEFORE_AFTER_JOB_IN_PROGRESS = 'BEFORE_AFTER_JOB_IN_PROGRESS',
   WINDOW_NOT_REACHED_WITHIN_LIMIT = 'WINDOW_NOT_REACHED_WITHIN_LIMIT',
+  
+  // Scheduler Specific
+  FEATURE_LOCKED_PRO = 'FEATURE_LOCKED_PRO',
+  SCHEDULE_LIMIT_REACHED = 'SCHEDULE_LIMIT_REACHED',
+  INVALID_APP_URL = 'INVALID_APP_URL',
 }
 
 /**
@@ -261,6 +266,25 @@ export function getUserFriendlyError(error: any, userTier?: 'FREE' | 'STARTER' |
       return {
         title: "We couldn't reach the event window",
         message: 'There weren\'t enough reviews within the scan limit.\nTry a more recent date or smaller window.'
+      }
+    
+    // Scheduler errors
+    case ErrorCode.FEATURE_LOCKED_PRO:
+      return {
+        title: 'This is a Pro feature',
+        message: 'Upgrade to Pro to unlock weekly monitoring.',
+        cta: { label: 'Upgrade to Pro', action: 'upgrade_landing' }
+      }
+    case ErrorCode.SCHEDULE_LIMIT_REACHED:
+      return {
+        title: 'Schedule limit reached',
+        message: 'You\'ve reached the maximum number of weekly monitors on Pro.',
+        cta: { label: 'View schedules', action: 'view_schedules' }
+      }
+    case ErrorCode.INVALID_APP_URL:
+      return {
+        title: 'Invalid app URL',
+        message: 'Please paste a valid Google Play app URL.'
       }
     
     // Before-After job in progress
