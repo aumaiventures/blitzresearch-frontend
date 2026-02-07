@@ -89,7 +89,7 @@ export function ReportPreview({
 }: ReportPreviewProps) {
   const { userPlan } = useAuth()
   const isFreeTier = userPlan?.tier === 'FREE'
-  
+
   // Get structured error if errorObject is provided, otherwise parse from string
   // Pass user tier to help determine correct error message
   const structuredError = errorObject 

@@ -125,7 +125,8 @@ export function HomeV2IntelPreview({ onNavigate }: HomeV2IntelPreviewProps): Rea
       subtitle: 'Analyze dozens of fast-rising videos and comments to spot early momentum.',
       route: {
         mainNav: 'YouTube',
-        nestedNav: 'Trend Spotter',
+        nestedNav: 'Format Miner',
+        mode: 'topic',
       },
       guidedSetup: {
         subtitle: "We'll analyze recent YouTube videos and comments to surface emerging formats and narratives.",
@@ -520,28 +521,28 @@ export function HomeV2IntelPreview({ onNavigate }: HomeV2IntelPreviewProps): Rea
 
                   <div className="flex flex-col gap-1.5 pt-3 mt-auto border-t border-white/10">
                     <Button
-                      onClick={() => onNavigate?.('YouTube', 'Trend Spotter')}
+                      onClick={() => onNavigate?.('YouTube', 'Format Miner')}
                       variant="outline"
                       className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent text-xs py-1.5 h-auto"
                     >
                       <TrendingUp className="w-3 h-3 mr-2" />
-                      <span className="text-white">Spot trends</span>
+                      <span className="text-white">Format Miner</span>
                     </Button>
                     <Button
-                      onClick={() => onNavigate?.('YouTube', 'Pain Point Miner')}
+                      onClick={() => onNavigate?.('YouTube', 'Audience Signal Miner')}
                       variant="outline"
                       className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent text-xs py-1.5 h-auto"
                     >
                       <MessageSquare className="w-3 h-3 mr-2" />
-                      <span className="text-white">Mine pain points</span>
+                      <span className="text-white">Audience Signal Miner</span>
                     </Button>
                     <Button
-                      onClick={() => onNavigate?.('YouTube', 'Content DNA Mapper')}
+                      onClick={() => onNavigate?.('YouTube', 'Format Miner')}
                       variant="outline"
                       className="w-full justify-start border-white/10 hover:border-blue-500/50 hover:bg-blue-500/10 text-white hover:text-blue-400 transition-colors bg-transparent text-xs py-1.5 h-auto"
                     >
                       <Dna className="w-3 h-3 mr-2" />
-                      <span className="text-white">Map content DNA</span>
+                      <span className="text-white">Format Miner</span>
                     </Button>
                   </div>
                 </div>

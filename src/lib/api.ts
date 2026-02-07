@@ -28,13 +28,17 @@ export class RateLimitError extends Error {
  * Backend now uses standardized format: { error_code, message }
  */
 export class ApiResponseError extends Error {
+  public readonly errorCode: string
+  
   constructor(
-    public readonly errorCode: string,
+    errorCode: string | undefined,
     message: string,
     public readonly status?: number
   ) {
     super(message)
     this.name = 'ApiResponseError'
+    // Ensure errorCode is always a string
+    this.errorCode = typeof errorCode === 'string' ? errorCode : (errorCode ? String(errorCode) : 'UNKNOWN_ERROR')
   }
 }
 
@@ -45,57 +49,87 @@ export class ApiResponseError extends Error {
 async function handleApiError(response: Response, context: string = 'API request'): Promise<never> {
   const status = response.status
   let errorData: any = {}
+  let rawErrorText: string = ''
   
   try {
     const text = await response.text()
-    if (text) {
-      errorData = JSON.parse(text)
+    rawErrorText = text || ''
+    if (text && text.trim()) {
+      try {
+        const parsed = JSON.parse(text)
+        // Ensure parsed result is an object, not a string or other type
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          errorData = parsed
+        } else {
+          // If parsed result is not an object, treat the original text as the message
+          errorData = { message: text.trim() }
+        }
+      } catch (parseError) {
+        // If JSON parsing fails, the backend might have returned a plain string or Python traceback
+        // Extract the first meaningful line from the error (usually the error message)
+        const lines = text.trim().split('\n')
+        const firstLine = lines[0] || text.trim()
+        // Try to extract error message from Python traceback format
+        const pythonErrorMatch = firstLine.match(/(?:Error|Exception|TypeError|ValueError|AttributeError)[:\s]+(.+)/i)
+        const errorMsg = pythonErrorMatch ? pythonErrorMatch[1] : firstLine
+        errorData = { message: errorMsg.substring(0, 200) } // Limit length
+      }
     }
-  } catch {
-    // If parsing fails, use empty object
+  } catch (readError) {
+    // If reading response fails, use empty object
+    console.error('Failed to read error response:', readError)
   }
   
   // Backend now uses standardized format: { error_code, message }
-  const errorCode = errorData.error_code || errorData.errorCode
-  const errorMessage = errorData.message || errorData.error || `HTTP ${status} error`
+  // Ensure errorData is always an object
+  if (typeof errorData !== 'object' || errorData === null || Array.isArray(errorData)) {
+    errorData = { message: rawErrorText || `HTTP ${status} error` }
+  }
+  
+  // Safely extract error code and message, ensuring they're strings
+  const errorCode = errorData?.error_code || errorData?.errorCode || undefined
+  const errorMessage = errorData?.message || errorData?.error || rawErrorText || `HTTP ${status} error`
+  
+  // Ensure errorCode is a string if it exists
+  const errorCodeStr = errorCode ? String(errorCode) : undefined
   
   // Handle specific status codes according to backend standards
   switch (status) {
     case 401:
       // Authentication errors
-      if (errorCode === ErrorCode.TOKEN_REQUIRED || errorCode === ErrorCode.INVALID_TOKEN) {
-        throw new ApiResponseError(errorCode, getErrorMessage({ error_code: errorCode, message: errorMessage }), status)
+      if (errorCodeStr === ErrorCode.TOKEN_REQUIRED || errorCodeStr === ErrorCode.INVALID_TOKEN) {
+        throw new ApiResponseError(errorCodeStr, getErrorMessage({ error_code: errorCodeStr, message: errorMessage }), status)
       }
       throw new ApiResponseError(ErrorCode.INVALID_TOKEN, 'Session expired. Please log in again', status)
     
     case 402:
       // Credits errors
-      if (errorCode === ErrorCode.INSUFFICIENT_CREDITS) {
-        const creditsNeeded = errorData.credits_needed || errorData.creditsNeeded
-        const creditsHave = errorData.credits_have || errorData.creditsHave
+      if (errorCodeStr === ErrorCode.INSUFFICIENT_CREDITS) {
+        const creditsNeeded = errorData?.credits_needed || errorData?.creditsNeeded
+        const creditsHave = errorData?.credits_have || errorData?.creditsHave
         const message = creditsNeeded && creditsHave 
           ? `You need ${creditsNeeded} credits but have ${creditsHave}. Buy more credits.`
           : errorMessage
-        throw new ApiResponseError(errorCode, message, status)
+        throw new ApiResponseError(errorCodeStr, message, status)
       }
       throw new ApiResponseError(ErrorCode.INSUFFICIENT_CREDITS, errorMessage, status)
     
     case 403:
       // Tier enforcement errors
-      if (errorCode === ErrorCode.REPORT_TYPE_NOT_ALLOWED ||
-          errorCode === ErrorCode.AI_REPORT_LIMIT_REACHED ||
-          errorCode === ErrorCode.RAW_EXTRACTION_LIMIT_REACHED ||
-          errorCode === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
-        throw new ApiResponseError(errorCode, errorMessage, status)
+      if (errorCodeStr === ErrorCode.REPORT_TYPE_NOT_ALLOWED ||
+          errorCodeStr === ErrorCode.AI_REPORT_LIMIT_REACHED ||
+          errorCodeStr === ErrorCode.RAW_EXTRACTION_LIMIT_REACHED ||
+          errorCodeStr === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
+        throw new ApiResponseError(errorCodeStr, errorMessage, status)
       }
-      throw new ApiResponseError(errorCode || 'FEATURE_LOCKED', errorMessage, status)
+      throw new ApiResponseError(errorCodeStr || 'FEATURE_LOCKED', errorMessage, status)
     
     case 404:
       // Not found errors
-      if (errorCode === ErrorCode.APP_NOT_FOUND ||
-          errorCode === ErrorCode.VIDEO_NOT_FOUND ||
-          errorCode === ErrorCode.CHANNEL_NOT_FOUND) {
-        throw new ApiResponseError(errorCode, errorMessage, status)
+      if (errorCodeStr === ErrorCode.APP_NOT_FOUND ||
+          errorCodeStr === ErrorCode.VIDEO_NOT_FOUND ||
+          errorCodeStr === ErrorCode.CHANNEL_NOT_FOUND) {
+        throw new ApiResponseError(errorCodeStr, errorMessage, status)
       }
       throw new ApiResponseError(ErrorCode.APP_NOT_FOUND, errorMessage || `${context} not found`, status)
     
@@ -103,16 +137,16 @@ async function handleApiError(response: Response, context: string = 'API request
       // Rate limit errors
       const retryAfterHeader = response.headers.get('retry-after')
       const retryAfterFromHeader = retryAfterHeader ? parseInt(retryAfterHeader, 10) : NaN
-      const retryAfterSeconds = errorData.retry_after_seconds || 
-                                errorData.retry_after || 
-                                errorData.retryAfterSeconds ||
+      const retryAfterSeconds = errorData?.retry_after_seconds || 
+                                errorData?.retry_after || 
+                                errorData?.retryAfterSeconds ||
                                 (Number.isFinite(retryAfterFromHeader) ? retryAfterFromHeader : 120)
       
-      if (errorCode === ErrorCode.RATE_LIMIT || 
-          errorCode === ErrorCode.SERVER_BUSY || 
-          errorCode === ErrorCode.PLAYSTORE_RATE_LIMIT) {
-        const errorType = errorCode === ErrorCode.SERVER_BUSY ? 'SERVER_BUSY' :
-                          errorCode === ErrorCode.PLAYSTORE_RATE_LIMIT ? 'PLAYSTORE_RATE_LIMIT' : 'RATE_LIMIT'
+      if (errorCodeStr === ErrorCode.RATE_LIMIT || 
+          errorCodeStr === ErrorCode.SERVER_BUSY || 
+          errorCodeStr === ErrorCode.PLAYSTORE_RATE_LIMIT) {
+        const errorType = errorCodeStr === ErrorCode.SERVER_BUSY ? 'SERVER_BUSY' :
+                          errorCodeStr === ErrorCode.PLAYSTORE_RATE_LIMIT ? 'PLAYSTORE_RATE_LIMIT' : 'RATE_LIMIT'
         throw new RateLimitError(errorType, retryAfterSeconds, errorMessage)
       }
       
@@ -121,8 +155,8 @@ async function handleApiError(response: Response, context: string = 'API request
     
     default:
       // Other errors - use standardized format if available
-      if (errorCode) {
-        throw new ApiResponseError(errorCode, errorMessage, status)
+      if (errorCodeStr) {
+        throw new ApiResponseError(errorCodeStr, errorMessage, status)
       }
       throw new Error(`${context} failed (${status}): ${errorMessage}`)
   }
@@ -1635,6 +1669,366 @@ export async function generateYouTubeContentDNAReport(
   }
 }
 
+// ============================================
+// YouTube Format Miner (NEW - Simplified Tool)
+// ============================================
+
+export interface FormatMinerExtractPayload {
+  token: string
+  api_key: string
+  mode: 'topic' | 'creator'
+  topic?: string // Required when mode === 'topic'
+  creator_url?: string // Required when mode === 'creator'
+  // Topic mode fields
+  timeframe?: number
+  region?: string
+  comment_volume?: number // Number of comments to fetch (topic mode)
+  // Creator mode fields
+  video_sample_size?: number
+  include_shorts?: boolean
+  include_comments?: boolean
+  comments_per_video?: number
+  comment_sort?: 'relevance' | 'time'
+}
+
+export interface FormatMinerExtractResponse {
+  videos?: YouTubeVideo[]
+  creators?: Array<{
+    channel_id: string
+    channel_name: string
+    subscriber_count?: number
+    video_count?: number
+  }>
+  // Comments (when include_comments is true in creator mode)
+  comments?: YouTubeComment[]
+  comments_data?: YouTubeComment[]
+  comments_csv_data?: YouTubeComment[]
+  stats: {
+    videos_found: number
+    creators_found?: number
+    comments_fetched?: number
+    mode: 'topic' | 'creator'
+    topic?: string
+    creator_name?: string
+  }
+}
+
+export interface FormatMinerReportPayload {
+  token: string
+  api_key: string
+  mode: 'topic' | 'creator'
+  topic?: string
+  creator_url?: string
+  videos?: YouTubeVideo[]
+  // Topic mode fields
+  timeframe?: number
+  region?: string
+  // Creator mode fields
+  video_sample_size?: number
+  include_shorts?: boolean
+  include_comments?: boolean
+  comments_per_video?: number
+  comment_sort?: 'relevance' | 'time'
+}
+
+export interface FormatMinerReportResponse {
+  report: string // Markdown or HTML string
+  csv_data?: YouTubeVideo[]
+  comments_csv_data?: YouTubeComment[]
+  credits_remaining: number
+  credits_used?: number
+  stats: {
+    videos_analyzed: number
+    comments_analyzed?: number
+    mode: 'topic' | 'creator'
+  }
+}
+
+// Extract Format Miner data (FREE)
+export async function extractFormatMinerData(
+  payload: FormatMinerExtractPayload
+): Promise<FormatMinerExtractResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/format-miner/extract`
+  
+  console.log('🔍 [Format Miner] Extracting data:', {
+    mode: payload.mode,
+    topic: payload.topic?.substring(0, 30),
+    creator_url: payload.creator_url?.substring(0, 50),
+  })
+  
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      // Handle validation errors (400)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            // Map backend error codes to user-friendly messages
+            const errorCode = String(error.error_code)
+            let userMessage = error.message || 'Invalid request'
+            
+            if (errorCode === 'MISSING_TOPIC') {
+              userMessage = 'Enter a topic to continue.'
+            } else if (errorCode === 'MISSING_CREATOR_URL') {
+              userMessage = 'Paste a creator/channel link to continue.'
+            } else if (errorCode === 'INVALID_MODE') {
+              userMessage = 'Switch tabs and try again.'
+            }
+            
+            throw new ApiResponseError(errorCode, userMessage, 400)
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      await handleApiError(response, 'Format Miner extraction')
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred during extraction.')
+  }
+}
+
+// Generate Format Miner report (PAID)
+export async function generateFormatMinerReport(
+  payload: FormatMinerReportPayload
+): Promise<FormatMinerReportResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/format-miner/report`
+  
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      // Handle validation errors (400)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            const errorCode = String(error.error_code)
+            let userMessage = error.message || 'Invalid request'
+            
+            if (errorCode === 'MISSING_TOPIC') {
+              userMessage = 'Enter a topic to continue.'
+            } else if (errorCode === 'MISSING_CREATOR_URL') {
+              userMessage = 'Paste a creator/channel link to continue.'
+            } else if (errorCode === 'INVALID_MODE') {
+              userMessage = 'Switch tabs and try again.'
+            }
+            
+            throw new ApiResponseError(errorCode, userMessage, 400)
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      await handleApiError(response, 'Format Miner report generation')
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred during report generation.')
+  }
+}
+
+// ============================================
+// YouTube Audience Signal Miner (NEW - Simplified Tool)
+// ============================================
+
+export interface AudienceSignalMinerExtractPayload {
+  token: string
+  api_key: string
+  mode: 'topic' | 'video'
+  topic?: string // Required when mode === 'topic'
+  video_url?: string // Required when mode === 'video'
+  // Topic mode fields
+  timeframe?: number
+  region?: string
+  comment_volume?: number
+  // Video mode fields (comment_volume also used here)
+}
+
+export interface AudienceSignalMinerExtractResponse {
+  videos?: YouTubeVideo[]
+  comments?: YouTubeComment[]
+  stats: {
+    videos_scanned?: number
+    comment_count: number
+    mode: 'topic' | 'video'
+    topic?: string
+    video_title?: string
+  }
+}
+
+export interface AudienceSignalMinerReportPayload {
+  token: string
+  api_key: string
+  mode: 'topic' | 'video'
+  topic?: string
+  video_url?: string
+  videos?: YouTubeVideo[]
+  comments?: YouTubeComment[]
+  // Topic mode fields
+  timeframe?: number
+  region?: string
+  comment_volume?: number
+  // Video mode fields (comment_volume also used here)
+}
+
+export interface AudienceSignalMinerReportResponse {
+  report: string // Markdown or HTML string
+  csv_data?: YouTubeComment[]
+  credits_remaining: number
+  credits_used?: number
+  stats: {
+    comments_analyzed: number
+    pain_points_found?: number
+    mode: 'topic' | 'video'
+  }
+}
+
+// Extract Audience Signal Miner data (FREE)
+export async function extractAudienceSignalMinerData(
+  payload: AudienceSignalMinerExtractPayload
+): Promise<AudienceSignalMinerExtractResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/audience-signal-miner/extract`
+  
+  console.log('🔍 [Audience Signal Miner] Extracting data:', {
+    mode: payload.mode,
+    topic: payload.topic?.substring(0, 30),
+    video_url: payload.video_url?.substring(0, 50),
+  })
+  
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      // Handle validation errors (400)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            const errorCode = String(error.error_code)
+            let userMessage = error.message || 'Invalid request'
+            
+            if (errorCode === 'MISSING_TOPIC') {
+              userMessage = 'Enter a topic to continue.'
+            } else if (errorCode === 'MISSING_VIDEO_URL') {
+              userMessage = 'Paste a YouTube video link to continue.'
+            } else if (errorCode === 'INVALID_MODE') {
+              userMessage = 'Switch tabs and try again.'
+            }
+            
+            throw new ApiResponseError(errorCode, userMessage, 400)
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      await handleApiError(response, 'Audience Signal Miner extraction')
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred during extraction.')
+  }
+}
+
+// Generate Audience Signal Miner report (PAID)
+export async function generateAudienceSignalMinerReport(
+  payload: AudienceSignalMinerReportPayload
+): Promise<AudienceSignalMinerReportResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/audience-signal-miner/report`
+  
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      // Handle validation errors (400)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            const errorCode = String(error.error_code)
+            let userMessage = error.message || 'Invalid request'
+            
+            if (errorCode === 'MISSING_TOPIC') {
+              userMessage = 'Enter a topic to continue.'
+            } else if (errorCode === 'MISSING_VIDEO_URL') {
+              userMessage = 'Paste a YouTube video link to continue.'
+            } else if (errorCode === 'INVALID_MODE') {
+              userMessage = 'Switch tabs and try again.'
+            }
+            
+            throw new ApiResponseError(errorCode, userMessage, 400)
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      await handleApiError(response, 'Audience Signal Miner report generation')
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred during report generation.')
+  }
+}
+
 // Google Maps Market Mapper
 export interface GoogleMapsMarketDataPayload {
   token: string
@@ -1848,21 +2242,23 @@ export async function extractGoogleMapsMarketData(
 
 // Scheduler API Types and Functions
 export interface CreateSchedulerJobRequest {
-  app_url: string
+  app_url?: string // Required for bug_hunter/health_check
+  topic?: string // Required for format_miner_topic
   weekday: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday'
   time_hhmm: string // Format: "HH:MM"
   timezone: string // e.g., "Asia/Kolkata"
   recipients: string[] // Array of email addresses
   locale?: string // Optional locale code
   schedule_type?: 'csv' | 'report' // Default: "report"
-  job_type?: 'bug_hunter' | 'health_check' // Default: "bug_hunter"
-  max_reviews?: number // Default: 500
+  job_type?: 'bug_hunter' | 'health_check' | 'format_miner_topic' // Default: "bug_hunter"
+  max_reviews?: number // Default: 500 (for bug_hunter)
   report_type?: 'QUICK' | 'STANDARD' | 'DEEP' // Stored but ignored for CSV
 }
 
 export interface SchedulerJob {
   id: string
-  app_url: string
+  app_url?: string // For bug_hunter/health_check
+  topic?: string // For format_miner_topic
   app_name?: string
   weekday: string
   time_hhmm: string
@@ -1877,7 +2273,7 @@ export interface SchedulerJob {
   created_at: string
   updated_at: string
   schedule_type?: 'csv' | 'report' // Default: "report"
-  job_type?: 'bug_hunter' | 'health_check' // Default: "bug_hunter"
+  job_type?: 'bug_hunter' | 'health_check' | 'format_miner_topic' // Default: "bug_hunter"
   max_reviews?: number
   report_type?: 'QUICK' | 'STANDARD' | 'DEEP'
 }
@@ -1999,11 +2395,14 @@ function normalizeSchedulerJob(raw: any): SchedulerJob {
     raw?.recipient_emails ??
     raw?.recipients_emails ??
     raw?.emails ??
-    raw?.email_recipients
+    raw?.email_recipients ??
+    raw?.recipient_list ??
+    raw?.email_list
 
   return {
     id: String(raw?.id ?? ''),
-    app_url: String(raw?.app_url ?? raw?.appUrl ?? ''),
+    app_url: raw?.app_url ?? raw?.appUrl ?? undefined,
+    topic: raw?.topic ?? undefined,
     app_name: raw?.app_name ?? raw?.appName ?? undefined,
     weekday: normalizeSchedulerWeekday(raw?.weekday ?? raw?.day_of_week ?? raw?.weekday_index, nextRunAt),
     time_hhmm: String(raw?.time_hhmm ?? raw?.time ?? '09:00').slice(0, 5),

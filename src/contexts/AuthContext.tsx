@@ -92,9 +92,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const setCredits = (newCredits: number) => {
-    localStorage.setItem('blitzresearch_credits', newCredits.toString())
-    setCreditsState(newCredits)
+  const setCredits = (newCredits: number | undefined | null) => {
+    // Only update if we have a valid number
+    if (typeof newCredits === 'number' && !isNaN(newCredits)) {
+      localStorage.setItem('blitzresearch_credits', newCredits.toString())
+      setCreditsState(newCredits)
+    }
   }
 
   const logout = () => {

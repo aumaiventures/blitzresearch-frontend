@@ -14,6 +14,8 @@ import { AppComparator } from '@/pages/playstore/AppComparator'
 import { TrendSpotter } from '@/pages/youtube/TrendSpotter'
 import { PainPointMiner } from '@/pages/youtube/PainPointMiner'
 import { ContentDNAMapper } from '@/pages/youtube/ContentDNAMapper'
+import { FormatMiner } from '@/pages/youtube/FormatMiner'
+import { AudienceSignalMiner } from '@/pages/youtube/AudienceSignalMiner'
 import { MarketMapper } from '@/pages/googlemaps/MarketMapper'
 import { Settings } from '@/pages/Settings'
 import { PlanBilling } from '@/pages/PlanBilling'
@@ -129,7 +131,7 @@ export function AppShell() {
     } else {
       // When clicking Play Store, YouTube, or Google Maps, clear nested nav if it doesn't belong to that section
       const playStoreNested = ['Bug Hunter', 'Health Check', 'Before–After Analysis', 'App Comparator']
-      const youtubeNested = ['Trend Spotter', 'Pain Point Miner', 'Content DNA Mapper']
+      const youtubeNested = ['Format Miner', 'Audience Signal Miner', 'Trend Spotter', 'Pain Point Miner', 'Content DNA Mapper']
       const googleMapsNested = ['Market Mapper', 'Brand Comparator']
       
       if (label === 'Play Store' && activeNestedNav && !playStoreNested.includes(activeNestedNav)) {
@@ -244,6 +246,32 @@ export function AppShell() {
 
     // YouTube pages
     if (activeMainNav === 'YouTube') {
+      if (activeNestedNav === 'Format Miner') {
+        return (
+          <>
+            {navigationContext?.decisionText && (
+              <ContextBanner
+                decisionText={navigationContext.decisionText}
+                onDismiss={() => setNavigationContext(null)}
+              />
+            )}
+            <FormatMiner navigationContext={navigationContext} />
+          </>
+        )
+      }
+      if (activeNestedNav === 'Audience Signal Miner') {
+        return (
+          <>
+            {navigationContext?.decisionText && (
+              <ContextBanner
+                decisionText={navigationContext.decisionText}
+                onDismiss={() => setNavigationContext(null)}
+              />
+            )}
+            <AudienceSignalMiner navigationContext={navigationContext} />
+          </>
+        )
+      }
       if (activeNestedNav === 'Trend Spotter') {
         return (
           <>

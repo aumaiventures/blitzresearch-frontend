@@ -182,6 +182,11 @@ export function Schedules() {
     dispatchNavigate({ mainNav: 'Play Store', nestedNav: 'Bug Hunter' })
   }
 
+  const goToFormatMinerAndOpenSchedule = () => {
+    localStorage.setItem('blitz_open_schedule', 'format_miner_topic')
+    dispatchNavigate({ mainNav: 'YouTube', nestedNav: 'Format Miner' })
+  }
+
   const getStatusBadge = (status: string) => {
     if (status === 'active') {
       return (
@@ -297,7 +302,11 @@ export function Schedules() {
                 <div className="flex-1">
                   <div className="flex items-center gap-3 mb-2">
                     <h3 className="text-lg font-semibold text-black">
-                      {job.job_type === 'bug_hunter' ? 'Bug Hunter' : job.app_name || 'App Monitor'}
+                      {job.job_type === 'bug_hunter' 
+                        ? 'Bug Hunter' 
+                        : job.job_type === 'format_miner_topic'
+                        ? 'Format Miner (By Topic)'
+                        : job.app_name || 'App Monitor'}
                     </h3>
                     {getStatusBadge(job.status)}
                     {job.schedule_type && (
@@ -310,7 +319,11 @@ export function Schedules() {
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-gray-600 mb-1 break-all">{job.app_url}</p>
+                  {job.job_type === 'format_miner_topic' ? (
+                    <p className="text-sm text-gray-600 mb-1">Topic: {job.topic || 'N/A'}</p>
+                  ) : (
+                    <p className="text-sm text-gray-600 mb-1 break-all">{job.app_url}</p>
+                  )}
                   <div className="flex items-center gap-4 text-sm text-gray-600 mt-2">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-4 h-4" />
@@ -469,9 +482,22 @@ export function Schedules() {
                 setShowToolPicker(false)
                 goToBugHunterAndOpenSchedule()
               }}
-              className="w-full text-left p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors"
+              className="w-full text-left p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors mb-3"
             >
               <div className="font-semibold text-black">Bug Hunter</div>
+              <div className="text-sm text-gray-600 mt-1">
+                Weekly CSV extraction (free) or weekly AI report (5 credits/week).
+              </div>
+            </button>
+
+            <button
+              onClick={() => {
+                setShowToolPicker(false)
+                goToFormatMinerAndOpenSchedule()
+              }}
+              className="w-full text-left p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors"
+            >
+              <div className="font-semibold text-black">Format Miner (By Topic)</div>
               <div className="text-sm text-gray-600 mt-1">
                 Weekly CSV extraction (free) or weekly AI report (5 credits/week).
               </div>

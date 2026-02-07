@@ -1,9 +1,7 @@
 import React, { useState } from 'react'
-import { Home, Tablet, Play, MapPin, LogOut, Eye, Zap, Bug, GitCompare, TrendingUp, MessageSquare, Dna, ChevronDown, Map, Settings, Key, CreditCard, ArrowUpRight, Calendar } from 'lucide-react'
+import { Home, Tablet, Play, MapPin, LogOut, Eye, Zap, Bug, GitCompare, TrendingUp, MessageSquare, ChevronDown, Map, Settings, Key, CreditCard, Calendar } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
-import { getTierDisplayName } from '@/lib/tiers'
-import { LockBadge } from '@/components/LockedFeature'
 
 interface NavItem {
   label: string
@@ -35,9 +33,8 @@ const playStoreTools: NestedNavItem[] = [
 ]
 
 const youtubeTools: NestedNavItem[] = [
-  { label: 'Trend Spotter', icon: TrendingUp },
-  { label: 'Pain Point Miner', icon: MessageSquare },
-  { label: 'Content DNA Mapper', icon: Dna },
+  { label: 'Format Miner', icon: TrendingUp },
+  { label: 'Audience Signal Miner', icon: MessageSquare },
 ]
 
 const googleMapsTools: NestedNavItem[] = [
