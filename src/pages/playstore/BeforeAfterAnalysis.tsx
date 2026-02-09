@@ -55,7 +55,6 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
   const [isExtracting, setIsExtracting] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [errorObject, setErrorObject] = useState<any>(null)
   const [rateLimitInfo, setRateLimitInfo] = useState<{ type: 'RATE_LIMIT' | 'SERVER_BUSY' | 'PLAYSTORE_RATE_LIMIT', retryAfterSeconds: number, message: string } | null>(null)
   const [eventDateError, setEventDateError] = useState<string | null>(null)
   const [warningMessage, setWarningMessage] = useState<string | null>(null)
@@ -405,8 +404,7 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           retryAfterSeconds: err.retryAfterSeconds,
           message: err.message,
         })
-        setError(null)
-      setErrorObject(null) // Clear generic error
+        setError(null) // Clear generic error
         return
       }
 
@@ -415,7 +413,6 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
         // Use standardized error codes and messages
         if (err.errorCode === ErrorCode.EVENT_DATE_TOO_OLD) {
           setEventDateError('Before–After supports dates within the last 60 days.')
-          setErrorObject(err)
           setError(getErrorMessage(err))
           return
         }
@@ -423,29 +420,23 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           setJobInProgress(true)
           setJobInProgressMessage(getErrorMessage(err))
           setError(null)
-      setErrorObject(null)
-          setErrorObject(null)
           return
         }
         if (err.errorCode === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
           // Don't crash - just show error message, user can upgrade
-          setErrorObject(err)
           setError(getErrorMessage(err))
           return
         }
         if (err.errorCode === ErrorCode.RAW_EXTRACTION_LIMIT_REACHED) {
-          setErrorObject(err)
           setError(getErrorMessage(err))
           return
         }
         // Handle other tier enforcement errors
         if (isTierEnforcementError(err) || isLimitReachedError(err)) {
-          setErrorObject(err)
           setError(getErrorMessage(err))
           return
         }
         // Use backend-provided message
-        setErrorObject(err)
         setError(getErrorMessage(err))
         return
       }
@@ -603,12 +594,10 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       
       // Clear any previous errors on success
       setError(null)
-      setErrorObject(null)
     } catch (err: any) {
       // Handle feature lock errors
       const parsedError = parseBackendError(err)
       if (parsedError && isFeatureLockedError(parsedError)) {
-        setErrorObject(parsedError)
         setError(getTierErrorMessage(parsedError, 'Before–After Analysis'))
         setIsGenerating(false)
         return
@@ -617,21 +606,18 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
       if (err instanceof ApiResponseError) {
         // Use standardized error codes and messages
         if (err.errorCode === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
-          setErrorObject(err)
           setError(getErrorMessage(err))
           setIsGenerating(false)
           return
         }
         if (err.errorCode === ErrorCode.REPORT_TYPE_NOT_ALLOWED || 
             err.errorCode === ErrorCode.AI_REPORT_LIMIT_REACHED) {
-          setErrorObject(err)
           setError(getErrorMessage(err))
           setIsGenerating(false)
           return
         }
         // Handle other tier enforcement errors
         if (isTierEnforcementError(err) || isLimitReachedError(err)) {
-          setErrorObject(err)
           setError(getErrorMessage(err))
           setIsGenerating(false)
           return
@@ -740,13 +726,11 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           </p>
         </div>
 
-        {/* Credits Card - Only show for STARTER/PRO users */}
-        {userPlan && userPlan.tier !== 'FREE' && (
-          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-          </div>
-        )}
+        {/* Credits Card */}
+        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+        </div>
       </div>
 
       {/* Step 1: Tool Description */}
@@ -1059,7 +1043,6 @@ export function BeforeAfterAnalysis({ navigationContext }: BeforeAfterAnalysisPr
           onDownloadCSV={handleDownloadCSV}
           onGenerateReport={confirmGenerateReport}
           error={error}
-          errorObject={errorObject}
           onDownloadPDF={reportStatus === 'full' ? handleDownloadReport : undefined}
           credits={credits}
           estimatedCredits={estimatedCredits}

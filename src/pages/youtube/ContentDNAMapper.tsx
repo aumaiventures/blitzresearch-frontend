@@ -229,22 +229,7 @@ export function ContentDNAMapper() {
         firstVideo: videos[0],
         videosSource: response.videos_data ? 'videos_data' : (response as any).csv_data ? 'csv_data' : (response as any).videos ? 'videos' : 'none'
       })
-      // Try multiple possible field names for comments
-      const comments = response.comments_data || 
-                       (response as any).comments_csv_data || 
-                       (response as any).comments || 
-                       (response as any).commentsData ||
-                       []
-      
-      console.log('✅ [Content DNA Mapper] Comments extraction check:', {
-        comments_data: response.comments_data?.length || 0,
-        comments_csv_data: (response as any).comments_csv_data?.length || 0,
-        comments: (response as any).comments?.length || 0,
-        commentsData: (response as any).commentsData?.length || 0,
-        finalCommentsCount: comments.length,
-        includeCommentsRequested: includeComments,
-        statsCommentsFetched: response.stats?.comments_fetched || 0,
-      })
+      const comments = response.comments_data || response.comments_csv_data || []
       const channelInfo = response.channel_info || null
       
       // Count shorts from videos (videos with duration <= 60 seconds or isShort flag)
@@ -277,15 +262,12 @@ export function ContentDNAMapper() {
         hasStats: !!stats,
         stats: stats,
         responseKeys: Object.keys(response),
-        videosArray: videos.slice(0, 2), // First 2 videos for debugging
-        actualCommentsArray: actualComments.slice(0, 2), // First 2 comments for debugging
-        includeComments: includeComments, // Make sure this is preserved
+        videosArray: videos.slice(0, 2) // First 2 videos for debugging
       })
       
       setChannelInfo(channelInfo)
       setExtractedVideos(videos)
       setExtractedComments(actualComments)
-      console.log('✅ [Content DNA Mapper] State set - extractedComments.length:', actualComments.length)
       setExtractionStats({
         ...stats,
         shorts_count: shortsCount
@@ -303,7 +285,7 @@ export function ContentDNAMapper() {
       const preview = generateContentDNAPreview(videos)
       setPreviewJson(preview)
       setReportStatus('extracted')
-
+      
       // Force a re-render check
       console.log('✅ [Content DNA Mapper] State updated. Can generate report:', {
         hasStats: !!stats,
@@ -678,43 +660,13 @@ export function ContentDNAMapper() {
   const freeExtractionLimitReached = isFreeExtractionLimitReached(userPlan)
   const freeReportLimitReached = isFreeReportLimitReached(userPlan)
   
-  const canGenerateReport = extractionStats &&
-    hasEnoughCredits(credits, getReportType()) &&
+  const canGenerateReport = extractionStats && 
+    hasEnoughCredits(credits, getReportType()) && 
     !isZeroCredits(credits) &&
     !freeReportLimitReached
 
   return (
     <div className="space-y-8">
-      {/* Legacy Tool Banner */}
-      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-        <p className="text-sm text-amber-800 mb-3">
-          <strong>This tool has moved.</strong> We've simplified YouTube into two focused tools:
-        </p>
-        <div className="flex gap-3">
-          <Button
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent('blitz:navigate', {
-                detail: { mainNav: 'YouTube', nestedNav: 'Format Miner', prefillData: { creator_url: channelUrl, mode: 'creator' } }
-              }))
-            }}
-            className="bg-blue-600 hover:bg-blue-700 text-white text-sm"
-          >
-            Go to Format Miner
-          </Button>
-          <Button
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent('blitz:navigate', {
-                detail: { mainNav: 'YouTube', nestedNav: 'Audience Signal Miner' }
-              }))
-            }}
-            variant="outline"
-            className="text-sm"
-          >
-            Go to Audience Signal Miner
-          </Button>
-        </div>
-      </div>
-
       {/* Header Section */}
       <div className="flex items-start justify-between">
         <div className="flex-1">
@@ -737,13 +689,11 @@ export function ContentDNAMapper() {
           </p>
         </div>
 
-        {/* Credits Card - Only show for STARTER/PRO users */}
-        {userPlan && userPlan.tier !== 'FREE' && (
-          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-          </div>
-        )}
+        {/* Credits Card */}
+        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+        </div>
       </div>
 
       {/* Step 1: Tool Description */}
@@ -1198,46 +1148,6 @@ export function ContentDNAMapper() {
         </div>
       )}
 
-      {/* Debug: Show includeComments state */}
-      {extractionStats && (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
-          <p className="text-sm font-semibold mb-2">🔍 Debug Info:</p>
-          <ul className="text-xs space-y-1">
-            <li>includeComments = <strong className="text-blue-600">{String(includeComments)}</strong></li>
-            <li>extractedComments.length = <strong className="text-blue-600">{extractedComments.length}</strong></li>
-            <li>extractionStats.comments_fetched = <strong className="text-blue-600">{extractionStats?.comments_fetched || 0}</strong></li>
-            <li>hasReportResponse = <strong className="text-blue-600">{String(!!reportResponse)}</strong></li>
-            <li>reportResponse.comments_csv_data = <strong className="text-blue-600">{reportResponse && (reportResponse as any).comments_csv_data ? (reportResponse as any).comments_csv_data.length : 0}</strong></li>
-            <li className="font-bold text-red-600">Will show comments button = {String(includeComments)}</li>
-          </ul>
-        </div>
-      )}
-
-      {/* TEST: Always show comments button if includeComments is true */}
-      {extractionStats && includeComments && (
-        <div className="bg-green-50 border-2 border-green-500 rounded-lg p-4 mb-4">
-          <p className="text-sm font-bold text-green-800 mb-2">✅ TEST: Comments button should appear here:</p>
-          <Button
-            onClick={handleDownloadCommentsCSV}
-            size="sm"
-            className="bg-green-600 hover:bg-green-700 text-white"
-            disabled={
-              extractedComments.length === 0 && 
-              (extractionStats?.comments_fetched || 0) === 0 && 
-              (!reportResponse || !(reportResponse as any).comments_csv_data || (reportResponse as any).comments_csv_data.length === 0)
-            }
-          >
-            <Download className="w-4 h-4 mr-2" />
-            TEST: Download comments CSV
-          </Button>
-          <p className="text-xs mt-2">
-            includeComments={String(includeComments)}, 
-            extractedComments={extractedComments.length}, 
-            commentsFetched={extractionStats?.comments_fetched || 0}
-          </p>
-        </div>
-      )}
-
       {/* Report Preview */}
       {extractionStats && previewJson && (
         <ReportPreview
@@ -1247,21 +1157,19 @@ export function ContentDNAMapper() {
           reportHtml={reportHtml}
           onDownloadCSV={handleDownloadVideosCSV}
           downloadCsvLabel="Download videos CSV"
-          extraCsvActions={includeComments ? (
-            <Button
-              onClick={handleDownloadCommentsCSV}
-              size="sm"
-              className="bg-blue-600 hover:bg-blue-700 text-white"
-              disabled={
-                extractedComments.length === 0 && 
-                (extractionStats?.comments_fetched || 0) === 0 && 
-                (!reportResponse || !(reportResponse as any).comments_csv_data || (reportResponse as any).comments_csv_data.length === 0)
-              }
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Download comments CSV
-            </Button>
-          ) : null}
+          extraCsvActions={
+            includeComments && (extractedComments.length > 0 || (extractionStats?.comments_fetched || 0) > 0) ? (
+              <Button
+                onClick={handleDownloadCommentsCSV}
+                size="sm"
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+                disabled={extractedComments.length === 0 && (extractionStats?.comments_fetched || 0) === 0}
+              >
+                <Download className="w-4 h-4 mr-2" />
+                Download comments CSV
+              </Button>
+            ) : null
+          }
           onGenerateReport={confirmGenerateReport}
           error={error}
           onDownloadPDF={() => {

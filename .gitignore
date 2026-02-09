@@ -2,4 +2,33 @@ node_modules
 dist
 .env
 .env.*
+.env.local
+.env.production
+.env.development
 .DS_Store
+
+# Build outputs
+build
+*.log
+*.log.*
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Testing
+coverage
+.nyc_output
+
+# Temporary files
+tmp
+temp
+*.tmp
+

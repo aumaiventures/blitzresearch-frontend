@@ -1,6 +1,10 @@
 import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
 import { marked } from "marked"
+// SECURITY: MED-F04 - XSS protection for report rendering
+// Install DOMPurify: npm install dompurify @types/dompurify
+// @ts-ignore - DOMPurify types may not be available until package is installed
+import DOMPurify from 'dompurify'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -45,19 +49,59 @@ export function markdownToHtmlDocument(
   header?: SimpleHtmlHeaderOptions
 ): string {
   const isAlreadyHtml = markdownContent.trim().startsWith('<!DOCTYPE') || markdownContent.trim().startsWith('<html')
-  const htmlContent = isAlreadyHtml
+  let htmlContent = isAlreadyHtml
     ? markdownContent
     : (marked.parse(markdownContent, { breaks: true, gfm: true }) as string)
 
-  if (isAlreadyHtml) return htmlContent
+  // SECURITY: MED-F04 - Sanitize HTML content to prevent XSS attacks
+  // DOMPurify removes dangerous scripts, event handlers, and other XSS vectors
+  // For full HTML documents, we sanitize the body content but preserve structure
+  if (isAlreadyHtml) {
+    // For full HTML documents, sanitize the entire document
+    // DOMPurify will preserve safe HTML while removing dangerous content
+    try {
+      htmlContent = DOMPurify.sanitize(htmlContent, {
+        ADD_TAGS: ['iframe'], // Allow iframes for embedded content
+        ADD_ATTR: ['allow', 'sandbox'], // Allow iframe attributes
+        KEEP_CONTENT: true, // Preserve text content even if tags are removed
+      })
+    } catch (e) {
+      // Fallback if DOMPurify is not available (should not happen in production)
+      console.warn('DOMPurify not available, using basic sanitization')
+      htmlContent = htmlContent.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    }
+    return htmlContent
+  }
+
+  // SECURITY: MED-F04 - Sanitize markdown-converted HTML before embedding
+  try {
+    htmlContent = DOMPurify.sanitize(htmlContent, {
+      ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'a', 'code', 'pre', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'img'],
+      ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'style', 'class'],
+      KEEP_CONTENT: true,
+    })
+  } catch (e) {
+    // Fallback if DOMPurify is not available
+    console.warn('DOMPurify not available, using basic sanitization')
+    htmlContent = htmlContent.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+  }
 
   const generatedDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+  // SECURITY: Sanitize header values to prevent XSS in header HTML
+  const sanitizeHeaderValue = (value: string): string => {
+    try {
+      return DOMPurify.sanitize(value, { ALLOWED_TAGS: [], KEEP_CONTENT: true })
+    } catch {
+      return value.replace(/[<>]/g, '') // Basic fallback
+    }
+  }
+  
   const headerHtml = header
     ? `
       <div style="background: #f8f9fa; border: 2px solid #3498db; border-radius: 8px; padding: 20px; margin-bottom: 30px; text-align: center;">
-        <h3 style="margin: 0 0 15px 0; color: #2c3e50; border: none;">${header.badgeTitle}</h3>
+        <h3 style="margin: 0 0 15px 0; color: #2c3e50; border: none;">${sanitizeHeaderValue(header.badgeTitle)}</h3>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 15px; text-align: left;">
-          ${header.rows.map(r => `<div><strong>${r.label}:</strong> ${r.value}</div>`).join('')}
+          ${header.rows.map(r => `<div><strong>${sanitizeHeaderValue(r.label)}:</strong> ${sanitizeHeaderValue(r.value)}</div>`).join('')}
           <div><strong>Generated:</strong> ${generatedDate}</div>
           <div style="grid-column: 1 / -1; text-align: center; margin-top: 10px; padding-top: 15px; border-top: 1px solid #dee2e6;"><strong>Powered by BlitzResearch Systems</strong></div>
         </div>

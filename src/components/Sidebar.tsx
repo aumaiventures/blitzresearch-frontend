@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
-import { Home, Tablet, Play, MapPin, LogOut, Eye, Zap, Bug, GitCompare, TrendingUp, MessageSquare, ChevronDown, Map, Settings, Key, CreditCard, Calendar } from 'lucide-react'
+import { Home, Tablet, Play, MapPin, LogOut, Eye, Zap, Bug, GitCompare, TrendingUp, MessageSquare, Dna, ChevronDown, Map, Settings, Key, CreditCard, ArrowUpRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
+import { getTierDisplayName } from '@/lib/tiers'
+import { LockBadge } from '@/components/LockedFeature'
 
 interface NavItem {
   label: string
@@ -33,8 +35,9 @@ const playStoreTools: NestedNavItem[] = [
 ]
 
 const youtubeTools: NestedNavItem[] = [
-  { label: 'Format Miner', icon: TrendingUp },
-  { label: 'Audience Signal Miner', icon: MessageSquare },
+  { label: 'Trend Spotter', icon: TrendingUp },
+  { label: 'Pain Point Miner', icon: MessageSquare },
+  { label: 'Content DNA Mapper', icon: Dna },
 ]
 
 const googleMapsTools: NestedNavItem[] = [
@@ -44,7 +47,6 @@ const googleMapsTools: NestedNavItem[] = [
 const settingsTools: NestedNavItem[] = [
   { label: 'Plan & Billing', icon: CreditCard },
   { label: 'API Keys', icon: Key },
-  { label: 'Schedules', icon: Calendar },
 ]
 
 interface SidebarProps {
@@ -55,9 +57,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ activeMainNav, activeNestedNav, onMainNavClick, onNestedNavClick }: SidebarProps) {
-  const { credits, logout, userPlan } = useAuth()
-  // Don't show credits for FREE tier users
-  const showCredits = userPlan && userPlan.tier !== 'FREE'
+  const { credits, logout } = useAuth()
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['Play Store', 'YouTube', 'Google Maps']))
 
   const handleMainNavClick = (label: string, disabled?: boolean) => {
@@ -109,15 +109,13 @@ export function Sidebar({ activeMainNav, activeNestedNav, onMainNavClick, onNest
         </div>
       </div>
 
-      {/* Credits Pill - Only show for STARTER/PRO users */}
-      {showCredits && (
-        <div className="px-6 pt-6 pb-4">
-          <button className="w-full px-4 py-2.5 rounded-full bg-gradient-to-r from-green-500/20 to-emerald-500/20 border border-green-500/30 flex items-center justify-between group hover:from-green-500/30 hover:to-emerald-500/30 transition-all shadow-[0_0_15px_rgba(34,197,94,0.3)]">
-            <span className="text-green-400 font-medium text-sm">{credits} Credits available</span>
-            <Eye className="w-4 h-4 text-green-400/70 group-hover:text-green-400 transition-colors" />
-          </button>
-        </div>
-      )}
+      {/* Credits Pill */}
+      <div className="px-6 pt-6 pb-4">
+        <button className="w-full px-4 py-2.5 rounded-full bg-gradient-to-r from-green-500/20 to-emerald-500/20 border border-green-500/30 flex items-center justify-between group hover:from-green-500/30 hover:to-emerald-500/30 transition-all shadow-[0_0_15px_rgba(34,197,94,0.3)]">
+          <span className="text-green-400 font-medium text-sm">{credits} Credits available</span>
+          <Eye className="w-4 h-4 text-green-400/70 group-hover:text-green-400 transition-colors" />
+        </button>
+      </div>
 
       {/* Sign Out - Moved up */}
       <div className="px-4 pb-4">

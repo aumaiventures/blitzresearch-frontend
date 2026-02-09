@@ -11,8 +11,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@types/dompurify": "^3.0.5",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
+    "dompurify": "^3.3.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.309.0",
     "marked": "^17.0.1",

@@ -5,7 +5,10 @@ import { cn } from '@/lib/utils'
 import type { ReportType, DataSizeBucket } from '@/lib/credits'
 import { CREDIT_TIERS } from '@/lib/credits'
 import { useAuth } from '@/contexts/AuthContext'
-import { getUserFriendlyError } from '@/lib/errorHandling'
+// SECURITY: MED-F04 - XSS protection for report rendering
+// Install DOMPurify: npm install dompurify @types/dompurify
+// @ts-ignore - DOMPurify types may not be available until package is installed
+import DOMPurify from 'dompurify'
 
 interface PreviewJson {
   count: number
@@ -43,8 +46,7 @@ interface ReportPreviewProps {
   canGenerate: boolean
   
   // Errors
-  error?: string | null // Error message to show in modal (legacy string format)
-  errorObject?: any // Original error object for structured error display (preferred)
+  error?: string | null // Error message to show in modal
   
   // Warnings
   isLargeDataset?: boolean
@@ -81,7 +83,6 @@ export function ReportPreview({
   isGenerating,
   canGenerate,
   error: propError = null,
-  errorObject = null,
   isLargeDataset = false,
   isDatasetExceeded = false,
   toolConfig,
@@ -89,18 +90,27 @@ export function ReportPreview({
 }: ReportPreviewProps) {
   const { userPlan } = useAuth()
   const isFreeTier = userPlan?.tier === 'FREE'
-
-  // Get structured error if errorObject is provided, otherwise parse from string
-  // Pass user tier to help determine correct error message
-  const structuredError = errorObject 
-    ? getUserFriendlyError(errorObject, userPlan?.tier)
-    : propError 
-      ? getUserFriendlyError({ message: propError }, userPlan?.tier)
-      : null
   
-  // Safety: never execute scripts from report HTML in an iframe
+  // SECURITY: MED-F04 - Sanitize report HTML to prevent XSS attacks
+  // DOMPurify removes dangerous scripts, event handlers, and other XSS vectors
+  // while preserving safe HTML content for proper rendering
   const safeReportHtml = reportHtml
-    ? reportHtml.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    ? (() => {
+        try {
+          return DOMPurify.sanitize(reportHtml, {
+            ADD_TAGS: ['iframe'], // Allow iframes for embedded content
+            ADD_ATTR: ['allow', 'sandbox', 'srcDoc'], // Allow iframe attributes
+            KEEP_CONTENT: true, // Preserve text content even if tags are removed
+            // Allow common safe HTML tags and attributes
+            ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'a', 'code', 'pre', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'img', 'div', 'span', 'style', 'html', 'head', 'body', 'meta', 'title', 'iframe'],
+            ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'style', 'class', 'id', 'lang', 'charset', 'name', 'content', 'sandbox', 'allow', 'srcDoc'],
+          })
+        } catch (e) {
+          // Fallback if DOMPurify is not available (should not happen in production)
+          console.warn('DOMPurify not available, using basic sanitization')
+          return reportHtml.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+        }
+      })()
     : null
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
     new Set(
@@ -425,7 +435,7 @@ export function ReportPreview({
       )}
 
       {/* Error Modal */}
-      {showErrorModal && structuredError && (
+      {showErrorModal && propError && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl p-6 max-w-md w-full shadow-xl">
             <div className="flex items-start gap-4 mb-4">
@@ -433,8 +443,8 @@ export function ReportPreview({
                 <span className="text-red-600 text-xl">⚠️</span>
               </div>
               <div className="flex-1">
-                <h3 className="text-xl font-bold text-black mb-2">{structuredError.title}</h3>
-                <p className="text-sm text-gray-600 whitespace-pre-wrap">{structuredError.message}</p>
+                <h3 className="text-xl font-bold text-black mb-2">Error Generating Report</h3>
+                <p className="text-sm text-gray-600 whitespace-pre-wrap">{propError}</p>
               </div>
             </div>
             <div className="flex gap-3">
@@ -444,31 +454,19 @@ export function ReportPreview({
                 }}
                 className="flex-1 bg-gray-600 hover:bg-gray-700 text-white"
               >
-                {structuredError.cta?.action === 'close' ? 'Close' : 'Close'}
+                Close
               </Button>
-              {structuredError.cta && structuredError.cta.action !== 'close' && (
+              {(propError.includes('credits') || propError.includes('Credits') || propError.includes('Insufficient')) ? (
                 <Button
                   onClick={() => {
                     setShowErrorModal(false)
-                    if (structuredError.cta?.action === 'upgrade') {
-                      // Navigate to plan & billing or upgrade page
-                      window.location.href = '/settings?tab=plan-billing'
-                    } else if (structuredError.cta?.action === 'upgrade_landing') {
-                      // Navigate to landing page pricing section
-                      window.open('https://blitzresearch.netlify.app/landingpage.html#pricing', '_blank')
-                    } else if (structuredError.cta?.action === 'buy_credits') {
-                      // Navigate to credits purchase page
-                      window.open('https://example.com/add-credits', '_blank')
-                    } else if (structuredError.cta?.action === 'retry') {
-                      // Retry the operation
-                      onGenerateReport()
-                    }
+                    window.open('https://example.com/add-credits', '_blank')
                   }}
                   className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
                 >
-                  {structuredError.cta?.label || 'Retry'}
+                  Add Credits
                 </Button>
-              )}
+              ) : null}
             </div>
           </div>
         </div>

@@ -1,11 +1,20 @@
 import { ErrorCode, getErrorMessage, parseBackendError } from './errorHandling'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://blitz-research-hosting.replit.app'
+// Fail fast in production if API URL is not configured
+const BASE_URL_ENV = import.meta.env.VITE_API_BASE_URL
+if (!BASE_URL_ENV && import.meta.env.PROD) {
+  throw new Error('VITE_API_BASE_URL environment variable is required in production')
+}
 
-// Debug: Check environment variable (remove after verification)
+const BASE_URL = BASE_URL_ENV || 'https://blitz-research-hosting.replit.app'
+
+// Debug: Check environment variable (dev only)
 if (import.meta.env.DEV) {
+  if (!BASE_URL_ENV) {
+    console.warn('⚠️ VITE_API_BASE_URL not set, using fallback URL for development only')
+  }
   console.log('🔍 API Base URL:', BASE_URL)
-  console.log('🔍 VITE_API_BASE_URL env var:', import.meta.env.VITE_API_BASE_URL || '(not set, using fallback)')
+  console.log('🔍 VITE_API_BASE_URL env var:', BASE_URL_ENV || '(not set, using fallback)')
 }
 
 /**
@@ -28,17 +37,13 @@ export class RateLimitError extends Error {
  * Backend now uses standardized format: { error_code, message }
  */
 export class ApiResponseError extends Error {
-  public readonly errorCode: string
-  
   constructor(
-    errorCode: string | undefined,
+    public readonly errorCode: string,
     message: string,
     public readonly status?: number
   ) {
     super(message)
     this.name = 'ApiResponseError'
-    // Ensure errorCode is always a string
-    this.errorCode = typeof errorCode === 'string' ? errorCode : (errorCode ? String(errorCode) : 'UNKNOWN_ERROR')
   }
 }
 
@@ -49,87 +54,57 @@ export class ApiResponseError extends Error {
 async function handleApiError(response: Response, context: string = 'API request'): Promise<never> {
   const status = response.status
   let errorData: any = {}
-  let rawErrorText: string = ''
   
   try {
     const text = await response.text()
-    rawErrorText = text || ''
-    if (text && text.trim()) {
-      try {
-        const parsed = JSON.parse(text)
-        // Ensure parsed result is an object, not a string or other type
-        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-          errorData = parsed
-        } else {
-          // If parsed result is not an object, treat the original text as the message
-          errorData = { message: text.trim() }
-        }
-      } catch (parseError) {
-        // If JSON parsing fails, the backend might have returned a plain string or Python traceback
-        // Extract the first meaningful line from the error (usually the error message)
-        const lines = text.trim().split('\n')
-        const firstLine = lines[0] || text.trim()
-        // Try to extract error message from Python traceback format
-        const pythonErrorMatch = firstLine.match(/(?:Error|Exception|TypeError|ValueError|AttributeError)[:\s]+(.+)/i)
-        const errorMsg = pythonErrorMatch ? pythonErrorMatch[1] : firstLine
-        errorData = { message: errorMsg.substring(0, 200) } // Limit length
-      }
+    if (text) {
+      errorData = JSON.parse(text)
     }
-  } catch (readError) {
-    // If reading response fails, use empty object
-    console.error('Failed to read error response:', readError)
+  } catch {
+    // If parsing fails, use empty object
   }
   
   // Backend now uses standardized format: { error_code, message }
-  // Ensure errorData is always an object
-  if (typeof errorData !== 'object' || errorData === null || Array.isArray(errorData)) {
-    errorData = { message: rawErrorText || `HTTP ${status} error` }
-  }
-  
-  // Safely extract error code and message, ensuring they're strings
-  const errorCode = errorData?.error_code || errorData?.errorCode || undefined
-  const errorMessage = errorData?.message || errorData?.error || rawErrorText || `HTTP ${status} error`
-  
-  // Ensure errorCode is a string if it exists
-  const errorCodeStr = errorCode ? String(errorCode) : undefined
+  const errorCode = errorData.error_code || errorData.errorCode
+  const errorMessage = errorData.message || errorData.error || `HTTP ${status} error`
   
   // Handle specific status codes according to backend standards
   switch (status) {
     case 401:
       // Authentication errors
-      if (errorCodeStr === ErrorCode.TOKEN_REQUIRED || errorCodeStr === ErrorCode.INVALID_TOKEN) {
-        throw new ApiResponseError(errorCodeStr, getErrorMessage({ error_code: errorCodeStr, message: errorMessage }), status)
+      if (errorCode === ErrorCode.TOKEN_REQUIRED || errorCode === ErrorCode.INVALID_TOKEN) {
+        throw new ApiResponseError(errorCode, getErrorMessage({ error_code: errorCode, message: errorMessage }), status)
       }
       throw new ApiResponseError(ErrorCode.INVALID_TOKEN, 'Session expired. Please log in again', status)
     
     case 402:
       // Credits errors
-      if (errorCodeStr === ErrorCode.INSUFFICIENT_CREDITS) {
-        const creditsNeeded = errorData?.credits_needed || errorData?.creditsNeeded
-        const creditsHave = errorData?.credits_have || errorData?.creditsHave
+      if (errorCode === ErrorCode.INSUFFICIENT_CREDITS) {
+        const creditsNeeded = errorData.credits_needed || errorData.creditsNeeded
+        const creditsHave = errorData.credits_have || errorData.creditsHave
         const message = creditsNeeded && creditsHave 
           ? `You need ${creditsNeeded} credits but have ${creditsHave}. Buy more credits.`
           : errorMessage
-        throw new ApiResponseError(errorCodeStr, message, status)
+        throw new ApiResponseError(errorCode, message, status)
       }
       throw new ApiResponseError(ErrorCode.INSUFFICIENT_CREDITS, errorMessage, status)
     
     case 403:
       // Tier enforcement errors
-      if (errorCodeStr === ErrorCode.REPORT_TYPE_NOT_ALLOWED ||
-          errorCodeStr === ErrorCode.AI_REPORT_LIMIT_REACHED ||
-          errorCodeStr === ErrorCode.RAW_EXTRACTION_LIMIT_REACHED ||
-          errorCodeStr === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
-        throw new ApiResponseError(errorCodeStr, errorMessage, status)
+      if (errorCode === ErrorCode.REPORT_TYPE_NOT_ALLOWED ||
+          errorCode === ErrorCode.AI_REPORT_LIMIT_REACHED ||
+          errorCode === ErrorCode.RAW_EXTRACTION_LIMIT_REACHED ||
+          errorCode === ErrorCode.FEATURE_LOCKED_BEFORE_AFTER) {
+        throw new ApiResponseError(errorCode, errorMessage, status)
       }
-      throw new ApiResponseError(errorCodeStr || 'FEATURE_LOCKED', errorMessage, status)
+      throw new ApiResponseError(errorCode || 'FEATURE_LOCKED', errorMessage, status)
     
     case 404:
       // Not found errors
-      if (errorCodeStr === ErrorCode.APP_NOT_FOUND ||
-          errorCodeStr === ErrorCode.VIDEO_NOT_FOUND ||
-          errorCodeStr === ErrorCode.CHANNEL_NOT_FOUND) {
-        throw new ApiResponseError(errorCodeStr, errorMessage, status)
+      if (errorCode === ErrorCode.APP_NOT_FOUND ||
+          errorCode === ErrorCode.VIDEO_NOT_FOUND ||
+          errorCode === ErrorCode.CHANNEL_NOT_FOUND) {
+        throw new ApiResponseError(errorCode, errorMessage, status)
       }
       throw new ApiResponseError(ErrorCode.APP_NOT_FOUND, errorMessage || `${context} not found`, status)
     
@@ -137,16 +112,16 @@ async function handleApiError(response: Response, context: string = 'API request
       // Rate limit errors
       const retryAfterHeader = response.headers.get('retry-after')
       const retryAfterFromHeader = retryAfterHeader ? parseInt(retryAfterHeader, 10) : NaN
-      const retryAfterSeconds = errorData?.retry_after_seconds || 
-                                errorData?.retry_after || 
-                                errorData?.retryAfterSeconds ||
+      const retryAfterSeconds = errorData.retry_after_seconds || 
+                                errorData.retry_after || 
+                                errorData.retryAfterSeconds ||
                                 (Number.isFinite(retryAfterFromHeader) ? retryAfterFromHeader : 120)
       
-      if (errorCodeStr === ErrorCode.RATE_LIMIT || 
-          errorCodeStr === ErrorCode.SERVER_BUSY || 
-          errorCodeStr === ErrorCode.PLAYSTORE_RATE_LIMIT) {
-        const errorType = errorCodeStr === ErrorCode.SERVER_BUSY ? 'SERVER_BUSY' :
-                          errorCodeStr === ErrorCode.PLAYSTORE_RATE_LIMIT ? 'PLAYSTORE_RATE_LIMIT' : 'RATE_LIMIT'
+      if (errorCode === ErrorCode.RATE_LIMIT || 
+          errorCode === ErrorCode.SERVER_BUSY || 
+          errorCode === ErrorCode.PLAYSTORE_RATE_LIMIT) {
+        const errorType = errorCode === ErrorCode.SERVER_BUSY ? 'SERVER_BUSY' :
+                          errorCode === ErrorCode.PLAYSTORE_RATE_LIMIT ? 'PLAYSTORE_RATE_LIMIT' : 'RATE_LIMIT'
         throw new RateLimitError(errorType, retryAfterSeconds, errorMessage)
       }
       
@@ -155,8 +130,8 @@ async function handleApiError(response: Response, context: string = 'API request
     
     default:
       // Other errors - use standardized format if available
-      if (errorCodeStr) {
-        throw new ApiResponseError(errorCodeStr, errorMessage, status)
+      if (errorCode) {
+        throw new ApiResponseError(errorCode, errorMessage, status)
       }
       throw new Error(`${context} failed (${status}): ${errorMessage}`)
   }
@@ -178,7 +153,6 @@ export interface VerifyTokenResponse {
 export interface UserPlanResponse {
   tier: 'FREE' | 'STARTER' | 'PRO' // Effective tier (FREE if expired)
   credits_balance: number
-  email?: string // User's primary email
   entitlements: {
     features: Record<string, boolean>
     allowed_report_types: ('QUICK' | 'STANDARD' | 'DEEP')[]
@@ -580,13 +554,15 @@ export interface ApiCodedError {
 }
 
 // Verify token
+// SECURITY: HIGH-F01 - Token is now sent in POST body instead of URL query string
 export async function verifyToken(token: string): Promise<VerifyTokenResponse> {
-  const url = `${BASE_URL.replace(/\/$/, '')}/verify-token?token=${encodeURIComponent(token)}`
+  const url = `${BASE_URL.replace(/\/$/, '')}/verify-token`
   const response = await fetch(url, {
-    method: 'GET',
+    method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
+    body: JSON.stringify({ token }),
   })
 
   if (response.status === 401) {
@@ -665,16 +641,18 @@ export async function extractReviews(
     }
   }
   
-  console.log('Calling extraction endpoint:', url)
-  console.log('📤 [Before-After Extraction] Full Payload:', JSON.stringify(payload, null, 2))
-  console.log('Payload fields:', { 
-    token: token.substring(0, 10) + '...', 
-    app_url, 
-    max_reviews,
-    analysis_mode,
-    event_date,
-    window_size,
-  })
+  if (import.meta.env.DEV) {
+    console.log('Calling extraction endpoint:', url)
+    console.log('📤 [Before-After Extraction] Full Payload:', JSON.stringify(payload, null, 2))
+    console.log('Payload fields:', { 
+      token: token.substring(0, 10) + '...', 
+      app_url, 
+      max_reviews,
+      analysis_mode,
+      event_date,
+      window_size,
+    })
+  }
   
   try {
     const response = await fetch(url, {
@@ -685,8 +663,10 @@ export async function extractReviews(
       body: JSON.stringify(payload),
     })
 
-    console.log('Response status:', response.status)
-    console.log('Response headers:', Object.fromEntries(response.headers.entries()))
+    if (import.meta.env.DEV) {
+      console.log('Response status:', response.status)
+      console.log('Response headers:', Object.fromEntries(response.headers.entries()))
+    }
 
     // Handle non-OK responses using centralized error handler
     if (!response.ok) {
@@ -716,19 +696,23 @@ export async function extractReviews(
     }
 
     const data = await response.json()
-    console.log('Extraction successful, received data:', { 
-      reviewCount: data.reviews?.length,
-      app_title: data.app_title 
-    })
+    if (import.meta.env.DEV) {
+      console.log('Extraction successful, received data:', { 
+        reviewCount: data.reviews?.length,
+        app_title: data.app_title 
+      })
+    }
     return data
   } catch (err) {
-    console.error('Extraction error:', err)
-    console.error('🔍 Backend URL being used:', url)
-    console.error('🔍 Full error details:', {
-      name: err instanceof Error ? err.name : 'Unknown',
-      message: err instanceof Error ? err.message : String(err),
-      stack: err instanceof Error ? err.stack : undefined,
-    })
+    if (import.meta.env.DEV) {
+      console.error('Extraction error:', err)
+      console.error('🔍 Backend URL being used:', url)
+      console.error('🔍 Full error details:', {
+        name: err instanceof Error ? err.name : 'Unknown',
+        message: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+      })
+    }
     
     if (err instanceof TypeError && err.message.includes('fetch')) {
       // More detailed network error message
@@ -917,14 +901,16 @@ export async function extractYouTubeTrendData(
 ): Promise<YouTubeTrendSpotterDataResponse> {
   const url = `${BASE_URL.replace(/\/$/, '')}/youtube-trend-spotter-data`
   
-  console.log('🔍 [Trend Spotter] Calling endpoint:', url)
-  console.log('🔍 [Trend Spotter] Payload:', {
-    token: token.substring(0, 10) + '...',
-    api_key: youtube_api_key.substring(0, 4) + '...',
-    topic,
-    timeframe,
-    region,
-  })
+  if (import.meta.env.DEV) {
+    console.log('🔍 [Trend Spotter] Calling endpoint:', url)
+    console.log('🔍 [Trend Spotter] Payload:', {
+      token: token.substring(0, 10) + '...',
+      api_key: youtube_api_key.substring(0, 4) + '...',
+      topic,
+      timeframe,
+      region,
+    })
+  }
   
   try {
     const response = await fetch(url, {
@@ -1099,12 +1085,14 @@ export async function extractYouTubePainPointMinerData(
 ): Promise<YouTubePainPointMinerDataResponse> {
   const url = `${BASE_URL.replace(/\/$/, '')}/youtube-pain-point-miner-data`
   
-  console.log('🔍 [Pain Point Miner Data] Extracting data:', {
-    mode,
-    product: product?.substring(0, 20) + '...',
-    video_url: video_url?.substring(0, 30) + '...',
-    comment_volume,
-  })
+  if (import.meta.env.DEV) {
+    console.log('🔍 [Pain Point Miner Data] Extracting data:', {
+      mode,
+      product: product?.substring(0, 20) + '...',
+      video_url: video_url?.substring(0, 30) + '...',
+      comment_volume,
+    })
+  }
   
   try {
     const payload: any = {
@@ -1268,19 +1256,21 @@ export async function generateYouTubePainPointReport(
 ): Promise<YouTubePainPointMinerResponse> {
   const url = `${BASE_URL.replace(/\/$/, '')}/youtube-pain-point-miner`
   
-  console.log('🔍 [Pain Point Miner] Calling endpoint:', url)
-  console.log('🔍 [Pain Point Miner] Payload:', {
-    token: payload.token.substring(0, 10) + '...',
-    api_key: payload.api_key.substring(0, 4) + '...',
-    mode: payload.mode,
-    product: payload.product,
-    video_url: payload.video_url,
-    comment_volume: payload.comment_volume,
-    region: payload.region || 'US',
-  })
-  console.warn('⚠️ [Pain Point Miner] Backend Issues:')
-  console.warn('  1. Region parameter is sent but backend does NOT use it (needs regionCode in search)')
-  console.warn('  2. Comment volume may exceed requested amount due to keyword filtering')
+  if (import.meta.env.DEV) {
+    console.log('🔍 [Pain Point Miner] Calling endpoint:', url)
+    console.log('🔍 [Pain Point Miner] Payload:', {
+      token: payload.token.substring(0, 10) + '...',
+      api_key: payload.api_key.substring(0, 4) + '...',
+      mode: payload.mode,
+      product: payload.product,
+      video_url: payload.video_url,
+      comment_volume: payload.comment_volume,
+      region: payload.region || 'US',
+    })
+    console.warn('⚠️ [Pain Point Miner] Backend Issues:')
+    console.warn('  1. Region parameter is sent but backend does NOT use it (needs regionCode in search)')
+    console.warn('  2. Comment volume may exceed requested amount due to keyword filtering')
+  }
   
   try {
     // Build request body based on mode
@@ -1299,12 +1289,14 @@ export async function generateYouTubePainPointReport(
       requestBody.video_url = payload.video_url
     }
     
-    console.log('📤 [Pain Point Miner] Request body:', {
-      mode: requestBody.mode,
-      product: requestBody.product,
-      video_url: requestBody.video_url,
-      comment_volume: requestBody.comment_volume,
-    })
+    if (import.meta.env.DEV) {
+      console.log('📤 [Pain Point Miner] Request body:', {
+        mode: requestBody.mode,
+        product: requestBody.product,
+        video_url: requestBody.video_url,
+        comment_volume: requestBody.comment_volume,
+      })
+    }
     
     let response: Response
     try {
@@ -1321,27 +1313,31 @@ export async function generateYouTubePainPointReport(
     } catch (fetchError: any) {
       // Handle CORS errors specifically
       if (fetchError.message?.includes('CORS') || fetchError.message?.includes('Access-Control') || fetchError.name === 'TypeError') {
-        console.error('❌ [Pain Point Miner] CORS/Network Error:', {
-          url,
-          error: fetchError.message,
-          name: fetchError.name,
-          stack: fetchError.stack,
-        })
-        console.error('💡 [Pain Point Miner] Troubleshooting steps:')
-        console.error('   1. Hard refresh: Ctrl+Shift+R (Windows) or Cmd+Shift+R (Mac)')
-        console.error('   2. Clear browser cache: DevTools → Network → Right-click → Clear cache')
-        console.error('   3. Test in Incognito/Private mode')
-        console.error('   4. Check if backend is running and CORS is configured')
+        if (import.meta.env.DEV) {
+          console.error('❌ [Pain Point Miner] CORS/Network Error:', {
+            url,
+            error: fetchError.message,
+            name: fetchError.name,
+            stack: fetchError.stack,
+          })
+          console.error('💡 [Pain Point Miner] Troubleshooting steps:')
+          console.error('   1. Hard refresh: Ctrl+Shift+R (Windows) or Cmd+Shift+R (Mac)')
+          console.error('   2. Clear browser cache: DevTools → Network → Right-click → Clear cache')
+          console.error('   3. Test in Incognito/Private mode')
+          console.error('   4. Check if backend is running and CORS is configured')
+        }
         throw new Error(`Network/CORS error: ${fetchError.message}. The backend may not be sending CORS headers. Try hard refresh (Ctrl+Shift+R) or test in Incognito mode.`)
     }
       throw fetchError
     }
     
-    console.log('🔍 [Pain Point Miner] Response status:', response.status)
-    console.log('🔍 [Pain Point Miner] Response headers:', {
-      'access-control-allow-origin': response.headers.get('access-control-allow-origin'),
-      'access-control-allow-methods': response.headers.get('access-control-allow-methods'),
-    })
+    if (import.meta.env.DEV) {
+      console.log('🔍 [Pain Point Miner] Response status:', response.status)
+      console.log('🔍 [Pain Point Miner] Response headers:', {
+        'access-control-allow-origin': response.headers.get('access-control-allow-origin'),
+        'access-control-allow-methods': response.headers.get('access-control-allow-methods'),
+      })
+    }
 
     // Handle non-OK responses using centralized error handler
     if (!response.ok) {
@@ -1401,14 +1397,16 @@ export async function generateYouTubePainPointReport(
 
     const data = await response.json()
     
-    console.log('🔍 [Pain Point Miner] Response data:', {
-      has_report: !!data.report,
-      report_length: data.report?.length || 0,
-      stats: data.stats,
-      pain_points_found: data.stats?.pain_points_found,
-      comments_analyzed: data.stats?.comments_analyzed,
-      csv_data_length: data.csv_data?.length || 0,
-    })
+    if (import.meta.env.DEV) {
+      console.log('🔍 [Pain Point Miner] Response data:', {
+        has_report: !!data.report,
+        report_length: data.report?.length || 0,
+        stats: data.stats,
+        pain_points_found: data.stats?.pain_points_found,
+        comments_analyzed: data.stats?.comments_analyzed,
+        csv_data_length: data.csv_data?.length || 0,
+      })
+    }
     
     return data
   } catch (err) {
@@ -1564,16 +1562,18 @@ export async function extractYouTubeContentDNAData(
     const data = await response.json()
     
     // Debug: Log response structure
-    console.log('🔍 [Content DNA API] Response structure:', {
-      hasVideosData: !!data.videos_data,
-      videosDataLength: data.videos_data?.length,
-      hasCsvData: !!data.csv_data,
-      csvDataLength: data.csv_data?.length,
-      hasVideos: !!(data as any).videos,
-      videosLength: (data as any).videos?.length,
-      stats: data.stats,
-      responseKeys: Object.keys(data)
-    })
+    if (import.meta.env.DEV) {
+      console.log('🔍 [Content DNA API] Response structure:', {
+        hasVideosData: !!data.videos_data,
+        videosDataLength: data.videos_data?.length,
+        hasCsvData: !!data.csv_data,
+        csvDataLength: data.csv_data?.length,
+        hasVideos: !!(data as any).videos,
+        videosLength: (data as any).videos?.length,
+        stats: data.stats,
+        responseKeys: Object.keys(data)
+      })
+    }
     
     return data
   } catch (err) {
@@ -1659,366 +1659,6 @@ export async function generateYouTubeContentDNAReport(
       // Use centralized error handler for all other errors
       await handleApiError(response, 'Content DNA report generation')
     }
-    return response.json()
-  } catch (err) {
-    if (err instanceof TypeError && err.message.includes('fetch')) {
-      throw new Error(`Network error: ${err.message}. Please check your connection.`)
-    }
-    if (err instanceof Error) throw err
-    throw new Error('An unexpected error occurred during report generation.')
-  }
-}
-
-// ============================================
-// YouTube Format Miner (NEW - Simplified Tool)
-// ============================================
-
-export interface FormatMinerExtractPayload {
-  token: string
-  api_key: string
-  mode: 'topic' | 'creator'
-  topic?: string // Required when mode === 'topic'
-  creator_url?: string // Required when mode === 'creator'
-  // Topic mode fields
-  timeframe?: number
-  region?: string
-  comment_volume?: number // Number of comments to fetch (topic mode)
-  // Creator mode fields
-  video_sample_size?: number
-  include_shorts?: boolean
-  include_comments?: boolean
-  comments_per_video?: number
-  comment_sort?: 'relevance' | 'time'
-}
-
-export interface FormatMinerExtractResponse {
-  videos?: YouTubeVideo[]
-  creators?: Array<{
-    channel_id: string
-    channel_name: string
-    subscriber_count?: number
-    video_count?: number
-  }>
-  // Comments (when include_comments is true in creator mode)
-  comments?: YouTubeComment[]
-  comments_data?: YouTubeComment[]
-  comments_csv_data?: YouTubeComment[]
-  stats: {
-    videos_found: number
-    creators_found?: number
-    comments_fetched?: number
-    mode: 'topic' | 'creator'
-    topic?: string
-    creator_name?: string
-  }
-}
-
-export interface FormatMinerReportPayload {
-  token: string
-  api_key: string
-  mode: 'topic' | 'creator'
-  topic?: string
-  creator_url?: string
-  videos?: YouTubeVideo[]
-  // Topic mode fields
-  timeframe?: number
-  region?: string
-  // Creator mode fields
-  video_sample_size?: number
-  include_shorts?: boolean
-  include_comments?: boolean
-  comments_per_video?: number
-  comment_sort?: 'relevance' | 'time'
-}
-
-export interface FormatMinerReportResponse {
-  report: string // Markdown or HTML string
-  csv_data?: YouTubeVideo[]
-  comments_csv_data?: YouTubeComment[]
-  credits_remaining: number
-  credits_used?: number
-  stats: {
-    videos_analyzed: number
-    comments_analyzed?: number
-    mode: 'topic' | 'creator'
-  }
-}
-
-// Extract Format Miner data (FREE)
-export async function extractFormatMinerData(
-  payload: FormatMinerExtractPayload
-): Promise<FormatMinerExtractResponse> {
-  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/format-miner/extract`
-  
-  console.log('🔍 [Format Miner] Extracting data:', {
-    mode: payload.mode,
-    topic: payload.topic?.substring(0, 30),
-    creator_url: payload.creator_url?.substring(0, 50),
-  })
-  
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
-
-    if (!response.ok) {
-      // Handle validation errors (400)
-      if (response.status === 400) {
-        try {
-          const error: any = await response.json().catch(() => ({}))
-          if (error?.error_code) {
-            // Map backend error codes to user-friendly messages
-            const errorCode = String(error.error_code)
-            let userMessage = error.message || 'Invalid request'
-            
-            if (errorCode === 'MISSING_TOPIC') {
-              userMessage = 'Enter a topic to continue.'
-            } else if (errorCode === 'MISSING_CREATOR_URL') {
-              userMessage = 'Paste a creator/channel link to continue.'
-            } else if (errorCode === 'INVALID_MODE') {
-              userMessage = 'Switch tabs and try again.'
-            }
-            
-            throw new ApiResponseError(errorCode, userMessage, 400)
-          }
-          throw new Error(error.error || 'Invalid request')
-        } catch (err) {
-          if (err instanceof ApiResponseError || err instanceof Error) throw err
-          throw new Error('Invalid request')
-        }
-      }
-      
-      await handleApiError(response, 'Format Miner extraction')
-    }
-
-    return response.json()
-  } catch (err) {
-    if (err instanceof TypeError && err.message.includes('fetch')) {
-      throw new Error(`Network error: ${err.message}. Please check your connection.`)
-    }
-    if (err instanceof Error) throw err
-    throw new Error('An unexpected error occurred during extraction.')
-  }
-}
-
-// Generate Format Miner report (PAID)
-export async function generateFormatMinerReport(
-  payload: FormatMinerReportPayload
-): Promise<FormatMinerReportResponse> {
-  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/format-miner/report`
-  
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
-
-    if (!response.ok) {
-      // Handle validation errors (400)
-      if (response.status === 400) {
-        try {
-          const error: any = await response.json().catch(() => ({}))
-          if (error?.error_code) {
-            const errorCode = String(error.error_code)
-            let userMessage = error.message || 'Invalid request'
-            
-            if (errorCode === 'MISSING_TOPIC') {
-              userMessage = 'Enter a topic to continue.'
-            } else if (errorCode === 'MISSING_CREATOR_URL') {
-              userMessage = 'Paste a creator/channel link to continue.'
-            } else if (errorCode === 'INVALID_MODE') {
-              userMessage = 'Switch tabs and try again.'
-            }
-            
-            throw new ApiResponseError(errorCode, userMessage, 400)
-          }
-          throw new Error(error.error || 'Invalid request')
-        } catch (err) {
-          if (err instanceof ApiResponseError || err instanceof Error) throw err
-          throw new Error('Invalid request')
-        }
-      }
-      
-      await handleApiError(response, 'Format Miner report generation')
-    }
-
-    return response.json()
-  } catch (err) {
-    if (err instanceof TypeError && err.message.includes('fetch')) {
-      throw new Error(`Network error: ${err.message}. Please check your connection.`)
-    }
-    if (err instanceof Error) throw err
-    throw new Error('An unexpected error occurred during report generation.')
-  }
-}
-
-// ============================================
-// YouTube Audience Signal Miner (NEW - Simplified Tool)
-// ============================================
-
-export interface AudienceSignalMinerExtractPayload {
-  token: string
-  api_key: string
-  mode: 'topic' | 'video'
-  topic?: string // Required when mode === 'topic'
-  video_url?: string // Required when mode === 'video'
-  // Topic mode fields
-  timeframe?: number
-  region?: string
-  comment_volume?: number
-  // Video mode fields (comment_volume also used here)
-}
-
-export interface AudienceSignalMinerExtractResponse {
-  videos?: YouTubeVideo[]
-  comments?: YouTubeComment[]
-  stats: {
-    videos_scanned?: number
-    comment_count: number
-    mode: 'topic' | 'video'
-    topic?: string
-    video_title?: string
-  }
-}
-
-export interface AudienceSignalMinerReportPayload {
-  token: string
-  api_key: string
-  mode: 'topic' | 'video'
-  topic?: string
-  video_url?: string
-  videos?: YouTubeVideo[]
-  comments?: YouTubeComment[]
-  // Topic mode fields
-  timeframe?: number
-  region?: string
-  comment_volume?: number
-  // Video mode fields (comment_volume also used here)
-}
-
-export interface AudienceSignalMinerReportResponse {
-  report: string // Markdown or HTML string
-  csv_data?: YouTubeComment[]
-  credits_remaining: number
-  credits_used?: number
-  stats: {
-    comments_analyzed: number
-    pain_points_found?: number
-    mode: 'topic' | 'video'
-  }
-}
-
-// Extract Audience Signal Miner data (FREE)
-export async function extractAudienceSignalMinerData(
-  payload: AudienceSignalMinerExtractPayload
-): Promise<AudienceSignalMinerExtractResponse> {
-  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/audience-signal-miner/extract`
-  
-  console.log('🔍 [Audience Signal Miner] Extracting data:', {
-    mode: payload.mode,
-    topic: payload.topic?.substring(0, 30),
-    video_url: payload.video_url?.substring(0, 50),
-  })
-  
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
-
-    if (!response.ok) {
-      // Handle validation errors (400)
-      if (response.status === 400) {
-        try {
-          const error: any = await response.json().catch(() => ({}))
-          if (error?.error_code) {
-            const errorCode = String(error.error_code)
-            let userMessage = error.message || 'Invalid request'
-            
-            if (errorCode === 'MISSING_TOPIC') {
-              userMessage = 'Enter a topic to continue.'
-            } else if (errorCode === 'MISSING_VIDEO_URL') {
-              userMessage = 'Paste a YouTube video link to continue.'
-            } else if (errorCode === 'INVALID_MODE') {
-              userMessage = 'Switch tabs and try again.'
-            }
-            
-            throw new ApiResponseError(errorCode, userMessage, 400)
-          }
-          throw new Error(error.error || 'Invalid request')
-        } catch (err) {
-          if (err instanceof ApiResponseError || err instanceof Error) throw err
-          throw new Error('Invalid request')
-        }
-      }
-      
-      await handleApiError(response, 'Audience Signal Miner extraction')
-    }
-
-    return response.json()
-  } catch (err) {
-    if (err instanceof TypeError && err.message.includes('fetch')) {
-      throw new Error(`Network error: ${err.message}. Please check your connection.`)
-    }
-    if (err instanceof Error) throw err
-    throw new Error('An unexpected error occurred during extraction.')
-  }
-}
-
-// Generate Audience Signal Miner report (PAID)
-export async function generateAudienceSignalMinerReport(
-  payload: AudienceSignalMinerReportPayload
-): Promise<AudienceSignalMinerReportResponse> {
-  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/audience-signal-miner/report`
-  
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
-
-    if (!response.ok) {
-      // Handle validation errors (400)
-      if (response.status === 400) {
-        try {
-          const error: any = await response.json().catch(() => ({}))
-          if (error?.error_code) {
-            const errorCode = String(error.error_code)
-            let userMessage = error.message || 'Invalid request'
-            
-            if (errorCode === 'MISSING_TOPIC') {
-              userMessage = 'Enter a topic to continue.'
-            } else if (errorCode === 'MISSING_VIDEO_URL') {
-              userMessage = 'Paste a YouTube video link to continue.'
-            } else if (errorCode === 'INVALID_MODE') {
-              userMessage = 'Switch tabs and try again.'
-            }
-            
-            throw new ApiResponseError(errorCode, userMessage, 400)
-          }
-          throw new Error(error.error || 'Invalid request')
-        } catch (err) {
-          if (err instanceof ApiResponseError || err instanceof Error) throw err
-          throw new Error('Invalid request')
-        }
-      }
-      
-      await handleApiError(response, 'Audience Signal Miner report generation')
-    }
-
     return response.json()
   } catch (err) {
     if (err instanceof TypeError && err.message.includes('fetch')) {
@@ -2238,317 +1878,6 @@ export async function extractGoogleMapsMarketData(
     if (err instanceof Error) throw err
     throw new Error('An unexpected error occurred during data extraction.')
   }
-}
-
-// Scheduler API Types and Functions
-export interface CreateSchedulerJobRequest {
-  app_url?: string // Required for bug_hunter/health_check
-  topic?: string // Required for format_miner_topic
-  weekday: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday'
-  time_hhmm: string // Format: "HH:MM"
-  timezone: string // e.g., "Asia/Kolkata"
-  recipients: string[] // Array of email addresses
-  locale?: string // Optional locale code
-  schedule_type?: 'csv' | 'report' // Default: "report"
-  job_type?: 'bug_hunter' | 'health_check' | 'format_miner_topic' // Default: "bug_hunter"
-  max_reviews?: number // Default: 500 (for bug_hunter)
-  report_type?: 'QUICK' | 'STANDARD' | 'DEEP' // Stored but ignored for CSV
-}
-
-export interface SchedulerJob {
-  id: string
-  app_url?: string // For bug_hunter/health_check
-  topic?: string // For format_miner_topic
-  app_name?: string
-  weekday: string
-  time_hhmm: string
-  timezone: string
-  recipients: string[]
-  locale?: string
-  status: 'active' | 'paused'
-  next_run_at?: string
-  last_run_at?: string
-  last_run_status?: 'success' | 'failed'
-  last_run_error?: string
-  created_at: string
-  updated_at: string
-  schedule_type?: 'csv' | 'report' // Default: "report"
-  job_type?: 'bug_hunter' | 'health_check' | 'format_miner_topic' // Default: "bug_hunter"
-  max_reviews?: number
-  report_type?: 'QUICK' | 'STANDARD' | 'DEEP'
-}
-
-export interface SchedulerJobRun {
-  id: string
-  job_id: string
-  status: 'success' | 'failed'
-  started_at: string
-  completed_at?: string
-  error_message?: string
-  report_url?: string
-}
-
-export interface CreateSchedulerJobResponse {
-  job: SchedulerJob
-}
-
-export interface UpdateSchedulerJobResponse {
-  job: SchedulerJob
-}
-
-export interface ListSchedulerJobsResponse {
-  jobs: SchedulerJob[]
-}
-
-export interface ListSchedulerJobRunsResponse {
-  runs: SchedulerJobRun[]
-}
-
-function normalizeSchedulerRecipients(input: any): string[] {
-  if (!input) return []
-  if (Array.isArray(input)) return input.filter((x) => typeof x === 'string' && x.trim()).map((s) => s.trim())
-  if (typeof input === 'string') {
-    const trimmed = input.trim()
-    if (!trimmed) return []
-    // JSON array string?
-    if (trimmed.startsWith('[')) {
-      try {
-        const parsed = JSON.parse(trimmed)
-        if (Array.isArray(parsed)) {
-          return parsed.filter((x) => typeof x === 'string' && x.trim()).map((s) => s.trim())
-        }
-      } catch {
-        // fall through
-      }
-    }
-    // Comma-separated emails?
-    if (trimmed.includes(',')) {
-      return trimmed
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    }
-    // Single email
-    return [trimmed]
-  }
-  if (typeof input === 'object') {
-    // Common shapes: { emails: [...] } / { recipients: [...] } / {0: 'a', 1: 'b'}
-    const nested = (input as any).emails ?? (input as any).recipients ?? (input as any).recipient_emails
-    if (Array.isArray(nested)) {
-      return nested.filter((x: any) => typeof x === 'string' && x.trim()).map((s: string) => s.trim())
-    }
-    const values = Object.values(input)
-    return values.filter((x) => typeof x === 'string' && x.trim()).map((s) => (s as string).trim())
-  }
-  return []
-}
-
-function inferWeekdayFromNextRunAt(nextRunAt?: string): string | null {
-  if (!nextRunAt) return null
-  const d = new Date(nextRunAt)
-  if (Number.isNaN(d.getTime())) return null
-  try {
-    const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(d)
-    return weekday.toLowerCase()
-  } catch {
-    return null
-  }
-}
-
-function normalizeSchedulerWeekday(rawWeekday: any, nextRunAt?: string): string {
-  const valid = new Set(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
-  const inferred = inferWeekdayFromNextRunAt(nextRunAt)
-
-  // Already a weekday string
-  if (typeof rawWeekday === 'string') {
-    const w = rawWeekday.trim().toLowerCase()
-    if (valid.has(w)) return w
-    // Sometimes backend might return 'Wednesday'
-    if (valid.has(w.toLowerCase())) return w.toLowerCase()
-    // Numeric string
-    const n = parseInt(w, 10)
-    if (Number.isFinite(n)) rawWeekday = n
-  }
-
-  // Numeric weekday index (ambiguous). We'll disambiguate using next_run_at if present.
-  const n = typeof rawWeekday === 'number' ? rawWeekday : NaN
-  if (!Number.isFinite(n)) return inferred && valid.has(inferred) ? inferred : 'monday'
-
-  const oneIndexed: Record<number, string> = { 1: 'monday', 2: 'tuesday', 3: 'wednesday', 4: 'thursday', 5: 'friday', 6: 'saturday', 7: 'sunday' }
-  const zeroIndexedMonday: Record<number, string> = { 0: 'monday', 1: 'tuesday', 2: 'wednesday', 3: 'thursday', 4: 'friday', 5: 'saturday', 6: 'sunday' }
-  const zeroIndexedSunday: Record<number, string> = { 0: 'sunday', 1: 'monday', 2: 'tuesday', 3: 'wednesday', 4: 'thursday', 5: 'friday', 6: 'saturday' }
-
-  const candidates = [oneIndexed[n], zeroIndexedMonday[n], zeroIndexedSunday[n]].filter(Boolean) as string[]
-  if (inferred && valid.has(inferred)) {
-    const match = candidates.find((c) => c === inferred)
-    if (match) return match
-  }
-
-  // Default: backend has been observed returning 2 for Wednesday => 0-indexed Monday mapping
-  return zeroIndexedMonday[n] || oneIndexed[n] || (inferred && valid.has(inferred) ? inferred : 'monday')
-}
-
-function normalizeSchedulerJob(raw: any): SchedulerJob {
-  const nextRunAt = raw?.next_run_at ?? raw?.nextRunAt
-  const recipientsRaw =
-    raw?.recipients ??
-    raw?.recipient_emails ??
-    raw?.recipients_emails ??
-    raw?.emails ??
-    raw?.email_recipients ??
-    raw?.recipient_list ??
-    raw?.email_list
-
-  return {
-    id: String(raw?.id ?? ''),
-    app_url: raw?.app_url ?? raw?.appUrl ?? undefined,
-    topic: raw?.topic ?? undefined,
-    app_name: raw?.app_name ?? raw?.appName ?? undefined,
-    weekday: normalizeSchedulerWeekday(raw?.weekday ?? raw?.day_of_week ?? raw?.weekday_index, nextRunAt),
-    time_hhmm: String(raw?.time_hhmm ?? raw?.time ?? '09:00').slice(0, 5),
-    timezone: String(raw?.timezone ?? 'Asia/Kolkata'),
-    recipients: normalizeSchedulerRecipients(recipientsRaw),
-    locale: raw?.locale ?? undefined,
-    status: (raw?.status === 'paused' ? 'paused' : 'active'),
-    next_run_at: nextRunAt ?? undefined,
-    last_run_at: raw?.last_run_at ?? raw?.lastRunAt ?? undefined,
-    last_run_status: raw?.last_run_status ?? raw?.lastRunStatus ?? undefined,
-    last_run_error: raw?.last_run_error ?? raw?.lastRunError ?? undefined,
-    created_at: String(raw?.created_at ?? raw?.createdAt ?? ''),
-    updated_at: String(raw?.updated_at ?? raw?.updatedAt ?? ''),
-    schedule_type: raw?.schedule_type ?? raw?.scheduleType ?? undefined,
-    job_type: raw?.job_type ?? raw?.jobType ?? undefined,
-    max_reviews: raw?.max_reviews ?? raw?.maxReviews ?? undefined,
-    report_type: raw?.report_type ?? raw?.reportType ?? undefined,
-  }
-}
-
-// Create a new scheduler job
-export async function createSchedulerJob(
-  token: string,
-  payload: CreateSchedulerJobRequest
-): Promise<CreateSchedulerJobResponse> {
-  const response = await fetch(`${BASE_URL}/scheduler/jobs`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  })
-
-  if (!response.ok) {
-    await handleApiError(response, 'Create scheduler job')
-  }
-
-  return response.json()
-}
-
-// Get all scheduler jobs for the user
-export async function listSchedulerJobs(token: string): Promise<ListSchedulerJobsResponse> {
-  try {
-    const response = await fetch(`${BASE_URL}/scheduler/jobs`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
-      },
-    })
-
-    if (!response.ok) {
-      // Log error details for debugging
-      if (response.status === 500) {
-        const errorText = await response.text()
-        console.error('Scheduler jobs endpoint returned 500:', errorText)
-        throw new Error('Scheduler service is temporarily unavailable. Please try again later.')
-      }
-      await handleApiError(response, 'List scheduler jobs')
-    }
-
-    const data: any = await response.json().catch(() => ({}))
-    const rawJobs = Array.isArray(data?.jobs) ? data.jobs : []
-    return { jobs: rawJobs.map(normalizeSchedulerJob) }
-  } catch (err) {
-    if (err instanceof Error) {
-      throw err
-    }
-    throw new Error('Failed to load scheduler jobs')
-  }
-}
-
-// Get a specific scheduler job
-export async function getSchedulerJob(token: string, jobId: string): Promise<{ job: SchedulerJob }> {
-  const response = await fetch(`${BASE_URL}/scheduler/jobs/${jobId}`, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-    },
-  })
-
-  if (!response.ok) {
-    await handleApiError(response, 'Get scheduler job')
-  }
-
-  return response.json()
-}
-
-// Update a scheduler job
-export async function updateSchedulerJob(
-  token: string,
-  jobId: string,
-  payload: Partial<CreateSchedulerJobRequest> & { status?: 'active' | 'paused' }
-): Promise<UpdateSchedulerJobResponse> {
-  const response = await fetch(`${BASE_URL}/scheduler/jobs/${jobId}`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  })
-
-  if (!response.ok) {
-    await handleApiError(response, 'Update scheduler job')
-  }
-
-  return response.json()
-}
-
-// Delete a scheduler job
-export async function deleteSchedulerJob(token: string, jobId: string): Promise<void> {
-  const response = await fetch(`${BASE_URL}/scheduler/jobs/${jobId}`, {
-    method: 'DELETE',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-    },
-  })
-
-  if (!response.ok) {
-    await handleApiError(response, 'Delete scheduler job')
-  }
-}
-
-// Get runs for a specific scheduler job
-export async function listSchedulerJobRuns(
-  token: string,
-  jobId: string,
-  limit: number = 10
-): Promise<ListSchedulerJobRunsResponse> {
-  const response = await fetch(`${BASE_URL}/scheduler/jobs/${jobId}/runs?limit=${limit}`, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-    },
-  })
-
-  if (!response.ok) {
-    await handleApiError(response, 'List scheduler job runs')
-  }
-
-  return response.json()
 }
 
 export async function generateGoogleMapsMarketReport(

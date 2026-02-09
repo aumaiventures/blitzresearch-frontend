@@ -27,7 +27,6 @@ export type ReportType = 'QUICK' | 'STANDARD' | 'DEEP'
 export interface UserPlan {
   tier: UserTier // Effective tier (FREE if expired)
   credits_balance: number
-  email?: string // User's primary email
   entitlements: Entitlements
   expiry_date?: string | null // tier_expires_at from backend
   tier_expired?: boolean // true if tier has expired
@@ -116,21 +115,13 @@ export function getRemainingCount(entitlements: Entitlements | null, limitKey: s
 
 /**
  * Check if Before-After is available (Pro+ only)
- * For Pro tier, assume feature is available even if feature flag isn't explicitly set
- * (fallback for backend that may not return the feature flag)
+ * PRO tier users have access by default, regardless of entitlements flag
  */
 export function isBeforeAfterAvailable(plan: UserPlan | null): boolean {
   if (!plan) return false
-  // Pro tier always has access to Before-After
-  if (plan.tier === 'PRO') {
-    // Check if feature flag is explicitly set
-    const featureFlag = plan.entitlements?.features?.before_after_analysis
-    // If explicitly true, return true
-    // If undefined (not set by backend), default to true for Pro tier
-    // Only return false if explicitly set to false
-    return featureFlag !== false
-  }
-  return false
+  // PRO tier users have access to Before-After Analysis by default
+  // The entitlements flag is optional and can be used for granular control in the future
+  return plan.tier === 'PRO'
 }
 
 /**
@@ -167,12 +158,5 @@ export function getFreeReportUsage(plan: UserPlan | null): string | null {
   const usage = plan.entitlements.usage.ai_quick_reports || 0
   const limit = plan.entitlements.limits.ai_quick_reports || 0
   return `${usage}/${limit} used`
-}
-
-/**
- * Check if user is on PRO tier
- */
-export function isProTier(plan: UserPlan | null): boolean {
-  return plan?.tier === 'PRO'
 }
 

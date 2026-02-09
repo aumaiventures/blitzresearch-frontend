@@ -4,9 +4,8 @@ import { getTierDisplayWithExpiry } from '@/lib/tiers'
 export function TopBar() {
   const { userPlan, credits } = useAuth()
   
-  // Only show credits for STARTER and PRO users, never for FREE
-  // Be very explicit: check userPlan exists, tier exists, and tier is not FREE
-  const shouldShowCredits = userPlan?.tier && userPlan.tier !== 'FREE'
+  // Don't show credits for FREE tier users
+  const showCredits = userPlan && userPlan.tier !== 'FREE'
   
   return (
     <header className="h-16 border-b border-border bg-background flex items-center px-6 shrink-0">
@@ -20,8 +19,7 @@ export function TopBar() {
             }`}>
               Plan: {getTierDisplayWithExpiry(userPlan)}
             </div>
-            {/* Only show credits for STARTER and PRO users, never for FREE */}
-            {shouldShowCredits && (
+            {showCredits && (
               <div className="px-3 py-1.5 rounded-md bg-gray-50 border border-gray-200 text-sm font-medium text-gray-900">
                 Credits: {credits.toLocaleString()}
               </div>

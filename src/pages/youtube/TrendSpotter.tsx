@@ -558,36 +558,6 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
 
   return (
     <div className="space-y-8">
-      {/* Legacy Tool Banner */}
-      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-        <p className="text-sm text-amber-800 mb-3">
-          <strong>This tool has moved.</strong> We've simplified YouTube into two focused tools:
-        </p>
-        <div className="flex gap-3">
-          <Button
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent('blitz:navigate', {
-                detail: { mainNav: 'YouTube', nestedNav: 'Format Miner', prefillData: { topic: topic, mode: 'topic' } }
-              }))
-            }}
-            className="bg-blue-600 hover:bg-blue-700 text-white text-sm"
-          >
-            Go to Format Miner
-          </Button>
-          <Button
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent('blitz:navigate', {
-                detail: { mainNav: 'YouTube', nestedNav: 'Audience Signal Miner', prefillData: { topic: topic, mode: 'topic' } }
-              }))
-            }}
-            variant="outline"
-            className="text-sm"
-          >
-            Go to Audience Signal Miner
-          </Button>
-        </div>
-      </div>
-
       {/* Header Section */}
       <div className="flex items-start justify-between">
         <div className="flex-1">
@@ -610,13 +580,11 @@ export function TrendSpotter({ navigationContext }: TrendSpotterProps = {}) {
           </p>
         </div>
 
-        {/* Credits Card - Only show for STARTER/PRO users */}
-        {userPlan && userPlan.tier !== 'FREE' && (
-          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-          </div>
-        )}
+        {/* Credits Card */}
+        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+        </div>
       </div>
 
       {/* Step 1: Tool Description */}

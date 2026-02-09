@@ -20,9 +20,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setTokenState] = useState<string | null>(() => {
     return localStorage.getItem('blitzresearch_token')
   })
-  // Don't initialize credits from localStorage - always fetch fresh from API
-  // This prevents stale data (e.g., showing 200 when DB has 100)
-  const [credits, setCreditsState] = useState<number>(0)
+  const [credits, setCreditsState] = useState<number>(() => {
+    const stored = localStorage.getItem('blitzresearch_credits')
+    return stored ? parseInt(stored, 10) : 0
+  })
   const [apiKeyStatus, setApiKeyStatus] = useState<ApiKeyStatus | null>(null)
   const [userPlan, setUserPlan] = useState<UserPlan | null>(null)
 
@@ -39,7 +40,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUserPlan({
         tier: plan.tier, // Effective tier (already adjusted by backend if expired)
         credits_balance: plan.credits_balance,
-        email: plan.email, // User's primary email
         entitlements: {
           features: plan.entitlements.features || {},
           allowed_report_types: plan.entitlements.allowed_report_types || ['QUICK'],
@@ -50,9 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         tier_expired: plan.tier_expired || false,
         stored_tier: plan.stored_tier || plan.tier // Original tier before expiry check
       })
-      // Also update credits from plan (this is the source of truth)
-      // Clear localStorage first to prevent stale data, then set fresh value
-      localStorage.removeItem('blitzresearch_credits')
+      // Also update credits from plan
       setCredits(plan.credits_balance)
     } catch (err) {
       // Silently fail - user plan is optional, fallback to default
@@ -92,12 +90,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const setCredits = (newCredits: number | undefined | null) => {
-    // Only update if we have a valid number
-    if (typeof newCredits === 'number' && !isNaN(newCredits)) {
-      localStorage.setItem('blitzresearch_credits', newCredits.toString())
-      setCreditsState(newCredits)
-    }
+  const setCredits = (newCredits: number) => {
+    localStorage.setItem('blitzresearch_credits', newCredits.toString())
+    setCreditsState(newCredits)
   }
 
   const logout = () => {

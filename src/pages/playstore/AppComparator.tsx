@@ -416,13 +416,11 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
           </p>
         </div>
 
-        {/* Credits Card - Only show for STARTER/PRO users */}
-        {userPlan && userPlan.tier !== 'FREE' && (
-          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
-            <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
-            <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
-          </div>
-        )}
+        {/* Credits Card */}
+        <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg px-4 py-3 min-w-[180px]">
+          <div className="text-blue-400 font-semibold text-lg">{credits} Credits</div>
+          <div className="text-gray-400 text-xs mt-1">Updates after report generation</div>
+        </div>
       </div>
 
       {/* Step 1: Tool Description */}
