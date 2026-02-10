@@ -2,7 +2,15 @@ import { ErrorCode, getErrorMessage, parseBackendError } from './errorHandling'
 
 // Fail fast in production if API URL is not configured
 const BASE_URL_ENV = import.meta.env.VITE_API_BASE_URL
-if (!BASE_URL_ENV && import.meta.env.PROD) {
+
+// Only throw error in actual deployed production (not in dev/preview mode)
+// Check if we're in a real production deployment (not local preview)
+const isProductionDeployment = import.meta.env.PROD && 
+  typeof window !== 'undefined' &&
+  window.location.hostname !== 'localhost' && 
+  window.location.hostname !== '127.0.0.1'
+
+if (!BASE_URL_ENV && isProductionDeployment) {
   throw new Error('VITE_API_BASE_URL environment variable is required in production')
 }
 
