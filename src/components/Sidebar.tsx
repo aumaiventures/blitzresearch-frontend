@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Home, Tablet, Play, MapPin, LogOut, Eye, Zap, Bug, GitCompare, TrendingUp, MessageSquare, Dna, ChevronDown, Map, Settings, Key, CreditCard, ArrowUpRight } from 'lucide-react'
+import { Home, Tablet, Play, MapPin, LogOut, Eye, Zap, Bug, GitCompare, TrendingUp, MessageSquare, Dna, ChevronDown, Map, Settings, Key, CreditCard, ArrowUpRight, Calendar } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { getTierDisplayName } from '@/lib/tiers'
@@ -47,6 +47,7 @@ const googleMapsTools: NestedNavItem[] = [
 const settingsTools: NestedNavItem[] = [
   { label: 'Plan & Billing', icon: CreditCard },
   { label: 'API Keys', icon: Key },
+  { label: 'Schedules', icon: Calendar },
 ]
 
 interface SidebarProps {

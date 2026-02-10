@@ -17,6 +17,7 @@ import { ContentDNAMapper } from '@/pages/youtube/ContentDNAMapper'
 import { MarketMapper } from '@/pages/googlemaps/MarketMapper'
 import { Settings } from '@/pages/Settings'
 import { PlanBilling } from '@/pages/PlanBilling'
+import { Schedules } from '@/pages/Schedules'
 import { useAuth } from '@/contexts/AuthContext'
 import { hasGoogleApiKey } from '@/lib/api'
 
@@ -97,6 +98,22 @@ export function AppShell() {
     setActiveMainNav('Settings')
     setActiveNestedNav('Plan & Billing')
   }
+
+  // Listen for navigation events from other components
+  useEffect(() => {
+    const handleNavigate = (e: CustomEvent<{ mainNav: string; nestedNav?: string | null; context?: any }>) => {
+      setActiveMainNav(e.detail.mainNav)
+      setActiveNestedNav(e.detail.nestedNav || null)
+      if (e.detail.context) {
+        setNavigationContext(e.detail.context)
+      }
+    }
+
+    window.addEventListener('blitz:navigate', handleNavigate as EventListener)
+    return () => {
+      window.removeEventListener('blitz:navigate', handleNavigate as EventListener)
+    }
+  }, [])
 
   const handleMainNavClick = (label: string, disabled?: boolean) => {
     if (disabled) return
@@ -292,6 +309,9 @@ export function AppShell() {
       }
       if (activeNestedNav === 'API Keys') {
         return <Settings />
+      }
+      if (activeNestedNav === 'Schedules') {
+        return <Schedules />
       }
       // Default to Plan & Billing if no nested nav
       return <PlanBilling />

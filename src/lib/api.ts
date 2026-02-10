@@ -3,14 +3,21 @@ import { ErrorCode, getErrorMessage, parseBackendError } from './errorHandling'
 // Fail fast in production if API URL is not configured
 const BASE_URL_ENV = import.meta.env.VITE_API_BASE_URL
 
-// Only throw error in actual deployed production (not in dev/preview mode)
-// Check if we're in a real production deployment (not local preview)
-const isProductionDeployment = import.meta.env.PROD && 
-  typeof window !== 'undefined' &&
-  window.location.hostname !== 'localhost' && 
-  window.location.hostname !== '127.0.0.1'
+// Helper to check if we're on localhost/private network (safe to use fallback)
+function isLocalOrPrivateHost(): boolean {
+  if (typeof window === 'undefined') return true // Server-side, assume safe
+  const hostname = window.location.hostname
+  return hostname === 'localhost' || 
+         hostname === '127.0.0.1' ||
+         hostname.startsWith('192.168.') ||
+         hostname.startsWith('10.') ||
+         hostname.startsWith('172.') ||
+         hostname.includes('.local')
+}
 
-if (!BASE_URL_ENV && isProductionDeployment) {
+// Only throw error if we're on a public domain (actual production) without env var
+// Don't check import.meta.env.PROD because it's true even in local preview builds
+if (!BASE_URL_ENV && typeof window !== 'undefined' && !isLocalOrPrivateHost()) {
   throw new Error('VITE_API_BASE_URL environment variable is required in production')
 }
 
