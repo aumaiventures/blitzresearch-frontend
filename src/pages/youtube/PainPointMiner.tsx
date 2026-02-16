@@ -654,7 +654,7 @@ export function PainPointMiner() {
     <meta charset="UTF-8">
     <title>BlitzResearch Pain Point Miner Report - ${reportTitle}</title>
     <style>
-        body { font-family: 'Segoe UI', sans-serif; line-height: 1.6; color: #333; max-width: 900px; margin: 0 auto; padding: 40px; background: #f4f4f4; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 900px; margin: 0 auto; padding: 40px; background: #f4f4f4; }
         .container { background: white; padding: 60px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
         h1 { color: #2c3e50; border-bottom: 3px solid #3498db; padding-bottom: 15px; margin-bottom: 30px; }
         h2 { color: #34495e; border-left: 5px solid #3498db; padding-left: 15px; background: #f8f9fa; padding: 10px; margin-top: 40px; }

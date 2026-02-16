@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Bug, Zap, Download, Rocket, CheckCircle, Loader2 } from 'lucide-react'
+import { Bug, Zap, Download, Rocket, CheckCircle, Loader2, Calendar } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn, markdownToHtmlReport } from '@/lib/utils'
@@ -10,7 +10,9 @@ import { ReportPreview } from '@/components/ReportPreview'
 import { bugHunterConfig } from '@/lib/reportPreviewConfigs'
 import { generateBugHunterPreview, type PreviewJson } from '@/lib/previewUtils'
 import { UsageIndicator } from '@/components/UsageIndicator'
-import { hasReachedLimit, isFreeExtractionLimitReached, isFreeReportLimitReached } from '@/lib/tiers'
+import { hasReachedLimit, isFreeExtractionLimitReached, isFreeReportLimitReached, isProTier } from '@/lib/tiers'
+import { BugHunterSchedulerModal } from '@/components/BugHunterSchedulerModal'
+import { LockedFeature } from '@/components/LockedFeature'
 
 interface NavigationContext {
   decisionText?: string
@@ -29,6 +31,7 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
   const [isExtracting, setIsExtracting] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [showBugHunterSchedulerModal, setShowBugHunterSchedulerModal] = useState(false)
   
   // Form data
   const [playStoreUrl, setPlayStoreUrl] = useState('')
@@ -45,6 +48,15 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
       }
     }
   }, [navigationContext])
+
+  // If user came from Settings -> Create schedule, auto-open scheduler modal
+  useEffect(() => {
+    const flag = localStorage.getItem('blitz_open_schedule')
+    if (flag === 'bug_hunter' && isProTier(userPlan)) {
+      localStorage.removeItem('blitz_open_schedule')
+      setShowBugHunterSchedulerModal(true)
+    }
+  }, [userPlan])
   
   // Extracted data
   const [extractedData, setExtractedData] = useState<{
@@ -448,6 +460,23 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
               </p>
             </div>
           </div>
+
+          {/* Schedule Weekly Button (Pro only) */}
+          <div className="mt-4">
+            {isProTier(userPlan) ? (
+              <Button
+                onClick={() => setShowBugHunterSchedulerModal(true)}
+                className="bg-blue-600 hover:bg-blue-700 text-white shadow-lg px-6 py-3 rounded-full flex items-center gap-2"
+              >
+                <Calendar className="w-5 h-5" />
+                Schedule weekly
+              </Button>
+            ) : (
+              <div className="text-sm text-gray-500">
+                Schedule weekly is available for Pro users only
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -547,6 +576,17 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
           previewContext={{ appTitle: extractedData.app_title }}
         />
       )}
+
+      {/* Bug Hunter Scheduler Modal */}
+      <BugHunterSchedulerModal
+        isOpen={showBugHunterSchedulerModal}
+        onClose={() => setShowBugHunterSchedulerModal(false)}
+        onSuccess={() => {
+          // Success state handles dismissal
+        }}
+        initialAppUrl={playStoreUrl}
+        reportType={getReportType()}
+      />
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import type { SchedulerJob, SchedulerJobRun } from '@/lib/api'
 import * as api from '@/lib/api'
 import { SchedulerModal } from '@/components/SchedulerModal'
-import { getUserFriendlyError } from '@/lib/errorHandling'
+import { getErrorMessage } from '@/lib/errorHandling'
 import { dispatchNavigate } from '@/lib/navigation'
 
 export function Schedules() {
@@ -48,8 +48,8 @@ export function Schedules() {
           setError('Scheduler service is temporarily unavailable. Please try again later.')
         } else {
           try {
-            const friendlyError = getUserFriendlyError(err, userPlan?.tier)
-            setError(friendlyError?.message || err.message || 'Failed to load schedules.')
+            const friendlyError = getErrorMessage(err)
+            setError(friendlyError || err.message || 'Failed to load schedules.')
           } catch (parseError) {
             console.error('Error parsing friendly error:', parseError)
             setError(err.message || 'Failed to load schedules. Please try again later.')
@@ -132,8 +132,8 @@ export function Schedules() {
       await api.updateSchedulerJob(token, job.id, { status: newStatus })
       await loadJobs()
     } catch (err: any) {
-      const friendlyError = getUserFriendlyError(err, userPlan?.tier)
-      setError(friendlyError.message)
+      const friendlyError = getErrorMessage(err)
+      setError(friendlyError)
     }
   }
 
@@ -145,8 +145,8 @@ export function Schedules() {
       await api.deleteSchedulerJob(token, jobId)
       await loadJobs()
     } catch (err: any) {
-      const friendlyError = getUserFriendlyError(err, userPlan?.tier)
-      setError(friendlyError.message)
+      const friendlyError = getErrorMessage(err)
+      setError(friendlyError)
     }
   }
 

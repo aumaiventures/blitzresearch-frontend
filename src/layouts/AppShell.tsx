@@ -11,9 +11,8 @@ import { BugHunter } from '@/pages/playstore/BugHunter'
 import { HealthCheck } from '@/pages/playstore/HealthCheck'
 import { BeforeAfterAnalysis } from '@/pages/playstore/BeforeAfterAnalysis'
 import { AppComparator } from '@/pages/playstore/AppComparator'
-import { TrendSpotter } from '@/pages/youtube/TrendSpotter'
-import { PainPointMiner } from '@/pages/youtube/PainPointMiner'
-import { ContentDNAMapper } from '@/pages/youtube/ContentDNAMapper'
+import { FormatMiner } from '@/pages/youtube/FormatMiner'
+import { AudienceSignalMiner } from '@/pages/youtube/AudienceSignalMiner'
 import { MarketMapper } from '@/pages/googlemaps/MarketMapper'
 import { Settings } from '@/pages/Settings'
 import { PlanBilling } from '@/pages/PlanBilling'
@@ -240,7 +239,7 @@ export function AppShell() {
 
     // YouTube pages
     if (activeMainNav === 'YouTube') {
-      if (activeNestedNav === 'Trend Spotter') {
+      if (activeNestedNav === 'Format Miner') {
         return (
           <>
             {navigationContext?.decisionText && (
@@ -249,11 +248,11 @@ export function AppShell() {
                 onDismiss={() => setNavigationContext(null)}
               />
             )}
-            <TrendSpotter navigationContext={navigationContext} />
+            <FormatMiner navigationContext={navigationContext} />
           </>
         )
       }
-      if (activeNestedNav === 'Pain Point Miner') {
+      if (activeNestedNav === 'Audience Signal Miner') {
         return (
           <>
             {navigationContext?.decisionText && (
@@ -262,20 +261,7 @@ export function AppShell() {
                 onDismiss={() => setNavigationContext(null)}
               />
             )}
-            <PainPointMiner />
-          </>
-        )
-      }
-      if (activeNestedNav === 'Content DNA Mapper') {
-        return (
-          <>
-            {navigationContext?.decisionText && (
-              <ContextBanner
-                decisionText={navigationContext.decisionText}
-                onDismiss={() => setNavigationContext(null)}
-              />
-            )}
-            <ContentDNAMapper />
+            <AudienceSignalMiner navigationContext={navigationContext} />
           </>
         )
       }

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
 import { createSchedulerJob, type CreateSchedulerJobRequest, ApiResponseError } from '@/lib/api'
-import { getUserFriendlyError } from '@/lib/errorHandling'
+import { getErrorMessage } from '@/lib/errorHandling'
 import { dispatchNavigateToSettingsSchedules } from '@/lib/navigation'
 
 interface FormatMinerSchedulerModalProps {
@@ -172,8 +172,8 @@ export function FormatMinerSchedulerModal({
     } catch (err: any) {
       console.error('Error creating scheduler job:', err)
       if (err instanceof ApiResponseError) {
-        const friendlyError = getUserFriendlyError(err, userPlan?.tier)
-        setError(friendlyError.message)
+        const friendlyError = getErrorMessage(err)
+        setError(friendlyError)
       } else {
         setError(err.message || 'Failed to create schedule. Please try again.')
       }

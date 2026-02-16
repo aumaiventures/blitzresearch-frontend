@@ -35,9 +35,8 @@ const playStoreTools: NestedNavItem[] = [
 ]
 
 const youtubeTools: NestedNavItem[] = [
-  { label: 'Trend Spotter', icon: TrendingUp },
-  { label: 'Pain Point Miner', icon: MessageSquare },
-  { label: 'Content DNA Mapper', icon: Dna },
+  { label: 'Format Miner', icon: TrendingUp },
+  { label: 'Audience Signal Miner', icon: MessageSquare },
 ]
 
 const googleMapsTools: NestedNavItem[] = [

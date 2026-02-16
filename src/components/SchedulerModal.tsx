@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/AuthContext'
 import { createSchedulerJob, updateSchedulerJob, type SchedulerJob, type CreateSchedulerJobRequest, ApiResponseError } from '@/lib/api'
-import { getUserFriendlyError } from '@/lib/errorHandling'
+import { getErrorMessage } from '@/lib/errorHandling'
 
 interface SchedulerModalProps {
   isOpen: boolean
@@ -161,8 +161,8 @@ export function SchedulerModal({ isOpen, onClose, onSuccess, initialAppUrl = '',
       }
     } catch (err) {
       if (err instanceof ApiResponseError) {
-        const friendlyError = getUserFriendlyError(err, userPlan?.tier)
-        setError(friendlyError.message)
+        const friendlyError = getErrorMessage(err)
+        setError(friendlyError)
       } else if (err instanceof Error) {
         setError(err.message)
       } else {

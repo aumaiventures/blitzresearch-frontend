@@ -1941,3 +1941,680 @@ export async function generateGoogleMapsMarketReport(
     throw new Error('An unexpected error occurred during report generation.')
   }
 }
+
+// ============================================
+// YouTube Format Miner (NEW - Simplified Tool)
+// ============================================
+
+export interface FormatMinerExtractPayload {
+  token: string
+  api_key: string
+  mode: 'topic' | 'creator'
+  topic?: string // Required when mode === 'topic'
+  creator_url?: string // Required when mode === 'creator'
+  // Topic mode fields
+  timeframe?: number
+  region?: string
+  comment_volume?: number // Number of comments to fetch (topic mode)
+  // Creator mode fields
+  video_sample_size?: number
+  include_shorts?: boolean
+  include_comments?: boolean
+  comments_per_video?: number
+  comment_sort?: 'relevance' | 'time'
+}
+
+export interface FormatMinerExtractResponse {
+  videos?: YouTubeVideo[]
+  creators?: Array<{
+    channel_id: string
+    channel_name: string
+    subscriber_count?: number
+    video_count?: number
+  }>
+  // Comments (when include_comments is true in creator mode)
+  comments?: YouTubeComment[]
+  comments_data?: YouTubeComment[]
+  comments_csv_data?: YouTubeComment[]
+  stats: {
+    videos_found: number
+    creators_found?: number
+    comments_fetched?: number
+    mode: 'topic' | 'creator'
+    topic?: string
+    creator_name?: string
+  }
+}
+
+export interface FormatMinerReportPayload {
+  token: string
+  api_key: string
+  mode: 'topic' | 'creator'
+  topic?: string
+  creator_url?: string
+  videos?: YouTubeVideo[]
+  // Topic mode fields
+  timeframe?: number
+  region?: string
+  // Creator mode fields
+  video_sample_size?: number
+  include_shorts?: boolean
+  include_comments?: boolean
+  comments_per_video?: number
+  comment_sort?: 'relevance' | 'time'
+}
+
+export interface FormatMinerReportResponse {
+  report: string // Markdown or HTML string
+  csv_data?: YouTubeVideo[]
+  comments_csv_data?: YouTubeComment[]
+  credits_remaining: number
+  credits_used?: number
+  stats: {
+    videos_analyzed: number
+    comments_analyzed?: number
+    mode: 'topic' | 'creator'
+  }
+}
+
+// Extract Format Miner data (FREE)
+export async function extractFormatMinerData(
+  payload: FormatMinerExtractPayload
+): Promise<FormatMinerExtractResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/format-miner/extract`
+  
+  if (import.meta.env.DEV) {
+    console.log('🔍 [Format Miner] Extracting data:', {
+      mode: payload.mode,
+      topic: payload.topic?.substring(0, 30),
+      creator_url: payload.creator_url?.substring(0, 50),
+    })
+  }
+  
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      // Handle validation errors (400)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            // Map backend error codes to user-friendly messages
+            const errorCode = String(error.error_code)
+            let userMessage = error.message || 'Invalid request'
+            
+            if (errorCode === 'MISSING_TOPIC') {
+              userMessage = 'Enter a topic to continue.'
+            } else if (errorCode === 'MISSING_CREATOR_URL') {
+              userMessage = 'Paste a creator/channel link to continue.'
+            } else if (errorCode === 'INVALID_MODE') {
+              userMessage = 'Switch tabs and try again.'
+            }
+            
+            throw new ApiResponseError(errorCode, userMessage, 400)
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      await handleApiError(response, 'Format Miner extraction')
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred during extraction.')
+  }
+}
+
+// Generate Format Miner report (PAID)
+export async function generateFormatMinerReport(
+  payload: FormatMinerReportPayload
+): Promise<FormatMinerReportResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/format-miner/report`
+  
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      // Handle validation errors (400)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            const errorCode = String(error.error_code)
+            let userMessage = error.message || 'Invalid request'
+            
+            if (errorCode === 'MISSING_TOPIC') {
+              userMessage = 'Enter a topic to continue.'
+            } else if (errorCode === 'MISSING_CREATOR_URL') {
+              userMessage = 'Paste a creator/channel link to continue.'
+            } else if (errorCode === 'INVALID_MODE') {
+              userMessage = 'Switch tabs and try again.'
+            }
+            
+            throw new ApiResponseError(errorCode, userMessage, 400)
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      await handleApiError(response, 'Format Miner report generation')
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred during report generation.')
+  }
+}
+
+// ============================================
+// YouTube Audience Signal Miner (NEW - Simplified Tool)
+// ============================================
+
+export interface AudienceSignalMinerExtractPayload {
+  token: string
+  api_key: string
+  mode: 'topic' | 'video'
+  topic?: string // Required when mode === 'topic'
+  video_url?: string // Required when mode === 'video'
+  // Topic mode fields
+  timeframe?: number
+  region?: string
+  comment_volume?: number
+  // Video mode fields (comment_volume also used here)
+}
+
+export interface AudienceSignalMinerExtractResponse {
+  videos?: YouTubeVideo[]
+  comments?: YouTubeComment[]
+  stats: {
+    videos_scanned?: number
+    comment_count: number
+    mode: 'topic' | 'video'
+    topic?: string
+    video_title?: string
+  }
+}
+
+export interface AudienceSignalMinerReportPayload {
+  token: string
+  api_key: string
+  mode: 'topic' | 'video'
+  topic?: string
+  video_url?: string
+  videos?: YouTubeVideo[]
+  comments?: YouTubeComment[]
+  // Topic mode fields
+  timeframe?: number
+  region?: string
+  comment_volume?: number
+  // Video mode fields (comment_volume also used here)
+}
+
+export interface AudienceSignalMinerReportResponse {
+  report: string // Markdown or HTML string
+  csv_data?: YouTubeComment[]
+  credits_remaining: number
+  credits_used?: number
+  stats: {
+    comments_analyzed: number
+    pain_points_found?: number
+    mode: 'topic' | 'video'
+  }
+}
+
+// Extract Audience Signal Miner data (FREE)
+export async function extractAudienceSignalMinerData(
+  payload: AudienceSignalMinerExtractPayload
+): Promise<AudienceSignalMinerExtractResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/audience-signal-miner/extract`
+  
+  if (import.meta.env.DEV) {
+    console.log('🔍 [Audience Signal Miner] Extracting data:', {
+      mode: payload.mode,
+      topic: payload.topic?.substring(0, 30),
+      video_url: payload.video_url?.substring(0, 50),
+    })
+  }
+  
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      // Handle validation errors (400)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            const errorCode = String(error.error_code)
+            let userMessage = error.message || 'Invalid request'
+            
+            if (errorCode === 'MISSING_TOPIC') {
+              userMessage = 'Enter a topic to continue.'
+            } else if (errorCode === 'MISSING_VIDEO_URL') {
+              userMessage = 'Paste a YouTube video link to continue.'
+            } else if (errorCode === 'INVALID_MODE') {
+              userMessage = 'Switch tabs and try again.'
+            }
+            
+            throw new ApiResponseError(errorCode, userMessage, 400)
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      await handleApiError(response, 'Audience Signal Miner extraction')
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred during extraction.')
+  }
+}
+
+// Generate Audience Signal Miner report (PAID)
+export async function generateAudienceSignalMinerReport(
+  payload: AudienceSignalMinerReportPayload
+): Promise<AudienceSignalMinerReportResponse> {
+  const url = `${BASE_URL.replace(/\/$/, '')}/youtube/audience-signal-miner/report`
+  
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+
+    if (!response.ok) {
+      // Handle validation errors (400)
+      if (response.status === 400) {
+        try {
+          const error: any = await response.json().catch(() => ({}))
+          if (error?.error_code) {
+            const errorCode = String(error.error_code)
+            let userMessage = error.message || 'Invalid request'
+            
+            if (errorCode === 'MISSING_TOPIC') {
+              userMessage = 'Enter a topic to continue.'
+            } else if (errorCode === 'MISSING_VIDEO_URL') {
+              userMessage = 'Paste a YouTube video link to continue.'
+            } else if (errorCode === 'INVALID_MODE') {
+              userMessage = 'Switch tabs and try again.'
+            }
+            
+            throw new ApiResponseError(errorCode, userMessage, 400)
+          }
+          throw new Error(error.error || 'Invalid request')
+        } catch (err) {
+          if (err instanceof ApiResponseError || err instanceof Error) throw err
+          throw new Error('Invalid request')
+        }
+      }
+      
+      await handleApiError(response, 'Audience Signal Miner report generation')
+    }
+
+    return response.json()
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes('fetch')) {
+      throw new Error(`Network error: ${err.message}. Please check your connection.`)
+    }
+    if (err instanceof Error) throw err
+    throw new Error('An unexpected error occurred during report generation.')
+  }
+}
+
+// Scheduler API Types and Functions
+export interface CreateSchedulerJobRequest {
+  app_url?: string // Required for bug_hunter/health_check
+  topic?: string // Required for format_miner_topic
+  weekday: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday'
+  time_hhmm: string // Format: "HH:MM"
+  timezone: string // e.g., "Asia/Kolkata"
+  recipients: string[] // Array of email addresses
+  locale?: string // Optional locale code
+  schedule_type?: 'csv' | 'report' // Default: "report"
+  job_type?: 'bug_hunter' | 'health_check' | 'format_miner_topic' // Default: "bug_hunter"
+  max_reviews?: number // Default: 500 (for bug_hunter)
+  report_type?: 'QUICK' | 'STANDARD' | 'DEEP' // Stored but ignored for CSV
+}
+
+export interface SchedulerJob {
+  id: string
+  app_url?: string // For bug_hunter/health_check
+  topic?: string // For format_miner_topic
+  app_name?: string
+  weekday: string
+  time_hhmm: string
+  timezone: string
+  recipients: string[]
+  locale?: string
+  status: 'active' | 'paused'
+  next_run_at?: string
+  last_run_at?: string
+  last_run_status?: 'success' | 'failed'
+  last_run_error?: string
+  created_at: string
+  updated_at: string
+  schedule_type?: 'csv' | 'report' // Default: "report"
+  job_type?: 'bug_hunter' | 'health_check' | 'format_miner_topic' // Default: "bug_hunter"
+  max_reviews?: number
+  report_type?: 'QUICK' | 'STANDARD' | 'DEEP'
+}
+
+export interface SchedulerJobRun {
+  id: string
+  job_id: string
+  status: 'success' | 'failed'
+  started_at: string
+  completed_at?: string
+  error_message?: string
+  report_url?: string
+}
+
+export interface CreateSchedulerJobResponse {
+  job: SchedulerJob
+}
+
+export interface UpdateSchedulerJobResponse {
+  job: SchedulerJob
+}
+
+export interface ListSchedulerJobsResponse {
+  jobs: SchedulerJob[]
+}
+
+export interface ListSchedulerJobRunsResponse {
+  runs: SchedulerJobRun[]
+}
+
+function normalizeSchedulerRecipients(input: any): string[] {
+  if (!input) return []
+  if (Array.isArray(input)) return input.filter((x) => typeof x === 'string' && x.trim()).map((s) => s.trim())
+  if (typeof input === 'string') {
+    const trimmed = input.trim()
+    if (!trimmed) return []
+    // JSON array string?
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (Array.isArray(parsed)) {
+          return parsed.filter((x) => typeof x === 'string' && x.trim()).map((s) => s.trim())
+        }
+      } catch {
+        // fall through
+      }
+    }
+    // Comma-separated emails?
+    if (trimmed.includes(',')) {
+      return trimmed
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    }
+    // Single email
+    return [trimmed]
+  }
+  if (typeof input === 'object') {
+    // Common shapes: { emails: [...] } / { recipients: [...] } / {0: 'a', 1: 'b'}
+    const nested = (input as any).emails ?? (input as any).recipients ?? (input as any).recipient_emails
+    if (Array.isArray(nested)) {
+      return nested.filter((x: any) => typeof x === 'string' && x.trim()).map((s: string) => s.trim())
+    }
+    const values = Object.values(input)
+    return values.filter((x) => typeof x === 'string' && x.trim()).map((s) => (s as string).trim())
+  }
+  return []
+}
+
+function inferWeekdayFromNextRunAt(nextRunAt?: string): string | null {
+  if (!nextRunAt) return null
+  const d = new Date(nextRunAt)
+  if (Number.isNaN(d.getTime())) return null
+  try {
+    const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(d)
+    return weekday.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
+function normalizeSchedulerWeekday(rawWeekday: any, nextRunAt?: string): string {
+  const valid = new Set(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
+  const inferred = inferWeekdayFromNextRunAt(nextRunAt)
+
+  // Already a weekday string
+  if (typeof rawWeekday === 'string') {
+    const w = rawWeekday.trim().toLowerCase()
+    if (valid.has(w)) return w
+    // Sometimes backend might return 'Wednesday'
+    if (valid.has(w.toLowerCase())) return w.toLowerCase()
+    // Numeric string
+    const n = parseInt(w, 10)
+    if (Number.isFinite(n)) rawWeekday = n
+  }
+
+  // Numeric weekday index (ambiguous). We'll disambiguate using next_run_at if present.
+  const n = typeof rawWeekday === 'number' ? rawWeekday : NaN
+  if (!Number.isFinite(n)) return inferred && valid.has(inferred) ? inferred : 'monday'
+
+  const oneIndexed: Record<number, string> = { 1: 'monday', 2: 'tuesday', 3: 'wednesday', 4: 'thursday', 5: 'friday', 6: 'saturday', 7: 'sunday' }
+  const zeroIndexedMonday: Record<number, string> = { 0: 'monday', 1: 'tuesday', 2: 'wednesday', 3: 'thursday', 4: 'friday', 5: 'saturday', 6: 'sunday' }
+  const zeroIndexedSunday: Record<number, string> = { 0: 'sunday', 1: 'monday', 2: 'tuesday', 3: 'wednesday', 4: 'thursday', 5: 'friday', 6: 'saturday' }
+
+  const candidates = [oneIndexed[n], zeroIndexedMonday[n], zeroIndexedSunday[n]].filter(Boolean) as string[]
+  if (inferred && valid.has(inferred)) {
+    const match = candidates.find((c) => c === inferred)
+    if (match) return match
+  }
+
+  // Default: backend has been observed returning 2 for Wednesday => 0-indexed Monday mapping
+  return zeroIndexedMonday[n] || oneIndexed[n] || (inferred && valid.has(inferred) ? inferred : 'monday')
+}
+
+function normalizeSchedulerJob(raw: any): SchedulerJob {
+  const nextRunAt = raw?.next_run_at ?? raw?.nextRunAt
+  const recipientsRaw =
+    raw?.recipients ??
+    raw?.recipient_emails ??
+    raw?.recipients_emails ??
+    raw?.emails ??
+    raw?.email_recipients ??
+    raw?.recipient_list ??
+    raw?.email_list
+
+  return {
+    id: String(raw?.id ?? ''),
+    app_url: raw?.app_url ?? raw?.appUrl ?? undefined,
+    topic: raw?.topic ?? undefined,
+    app_name: raw?.app_name ?? raw?.appName ?? undefined,
+    weekday: normalizeSchedulerWeekday(raw?.weekday ?? raw?.day_of_week ?? raw?.weekday_index, nextRunAt),
+    time_hhmm: String(raw?.time_hhmm ?? raw?.time ?? '09:00').slice(0, 5),
+    timezone: String(raw?.timezone ?? 'Asia/Kolkata'),
+    recipients: normalizeSchedulerRecipients(recipientsRaw),
+    locale: raw?.locale ?? undefined,
+    status: (raw?.status === 'paused' ? 'paused' : 'active'),
+    next_run_at: nextRunAt ?? undefined,
+    last_run_at: raw?.last_run_at ?? raw?.lastRunAt ?? undefined,
+    last_run_status: raw?.last_run_status ?? raw?.lastRunStatus ?? undefined,
+    last_run_error: raw?.last_run_error ?? raw?.lastRunError ?? undefined,
+    created_at: String(raw?.created_at ?? raw?.createdAt ?? ''),
+    updated_at: String(raw?.updated_at ?? raw?.updatedAt ?? ''),
+    schedule_type: raw?.schedule_type ?? raw?.scheduleType ?? undefined,
+    job_type: raw?.job_type ?? raw?.jobType ?? undefined,
+    max_reviews: raw?.max_reviews ?? raw?.maxReviews ?? undefined,
+    report_type: raw?.report_type ?? raw?.reportType ?? undefined,
+  }
+}
+
+// Create a new scheduler job
+export async function createSchedulerJob(
+  token: string,
+  payload: CreateSchedulerJobRequest
+): Promise<CreateSchedulerJobResponse> {
+  const response = await fetch(`${BASE_URL}/scheduler/jobs`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  })
+
+  if (!response.ok) {
+    await handleApiError(response, 'Create scheduler job')
+  }
+
+  return response.json()
+}
+
+// Get all scheduler jobs for the user
+export async function listSchedulerJobs(token: string): Promise<ListSchedulerJobsResponse> {
+  try {
+    const response = await fetch(`${BASE_URL}/scheduler/jobs`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+    })
+
+    if (!response.ok) {
+      // Log error details for debugging
+      if (response.status === 500) {
+        const errorText = await response.text()
+        if (import.meta.env.DEV) {
+          console.error('Scheduler jobs endpoint returned 500:', errorText)
+        }
+        throw new Error('Scheduler service is temporarily unavailable. Please try again later.')
+      }
+      await handleApiError(response, 'List scheduler jobs')
+    }
+
+    const data: any = await response.json().catch(() => ({}))
+    const rawJobs = Array.isArray(data?.jobs) ? data.jobs : []
+    return { jobs: rawJobs.map(normalizeSchedulerJob) }
+  } catch (err) {
+    if (err instanceof Error) {
+      throw err
+    }
+    throw new Error('Failed to load scheduler jobs')
+  }
+}
+
+// Get a specific scheduler job
+export async function getSchedulerJob(token: string, jobId: string): Promise<{ job: SchedulerJob }> {
+  const response = await fetch(`${BASE_URL}/scheduler/jobs/${jobId}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+  })
+
+  if (!response.ok) {
+    await handleApiError(response, 'Get scheduler job')
+  }
+
+  return response.json()
+}
+
+// Update a scheduler job
+export async function updateSchedulerJob(
+  token: string,
+  jobId: string,
+  payload: Partial<CreateSchedulerJobRequest> & { status?: 'active' | 'paused' }
+): Promise<UpdateSchedulerJobResponse> {
+  const response = await fetch(`${BASE_URL}/scheduler/jobs/${jobId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  })
+
+  if (!response.ok) {
+    await handleApiError(response, 'Update scheduler job')
+  }
+
+  return response.json()
+}
+
+// Delete a scheduler job
+export async function deleteSchedulerJob(token: string, jobId: string): Promise<void> {
+  const response = await fetch(`${BASE_URL}/scheduler/jobs/${jobId}`, {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+  })
+
+  if (!response.ok) {
+    await handleApiError(response, 'Delete scheduler job')
+  }
+}
+
+// Get runs for a specific scheduler job
+export async function listSchedulerJobRuns(
+  token: string,
+  jobId: string,
+  limit: number = 10
+): Promise<ListSchedulerJobRunsResponse> {
+  const response = await fetch(`${BASE_URL}/scheduler/jobs/${jobId}/runs?limit=${limit}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+  })
+
+  if (!response.ok) {
+    await handleApiError(response, 'List scheduler job runs')
+  }
+
+  return response.json()
+}

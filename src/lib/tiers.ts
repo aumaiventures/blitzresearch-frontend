@@ -160,3 +160,11 @@ export function getFreeReportUsage(plan: UserPlan | null): string | null {
   return `${usage}/${limit} used`
 }
 
+/**
+ * Check if user is on PRO tier
+ */
+export function isProTier(plan: UserPlan | null): boolean {
+  if (!plan) return false
+  return plan.tier === 'PRO'
+}
+
