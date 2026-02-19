@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BlitzResearch | Decisions in Minutes (Global)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0b0e14; color: #e2e8f0; font-family: sans-serif; margin: 0; padding: 0; scroll-behavior: smooth; }
+        .gradient-text { background: linear-gradient(to right, #60a5fa, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        
+        .card-bg { 
+            background-color: #161b22; 
+            border: 1px solid #30363d; 
+            border-radius: 16px; 
+            padding: 32px; 
+            transition: all 0.3s ease; 
+            height: 100%; 
+            display: flex; 
+            flex-direction: column; 
+        }
+        .card-bg:hover { 
+            border-color: #3b82f6; 
+            background-color: #1c2128; 
+            transform: translateY(-4px);
+            box-shadow: 0 10px 30px -10px rgba(59, 130, 246, 0.2);
+        }
+        
+        .card-pro:hover { 
+            border-color: #a855f7; 
+            box-shadow: 0 10px 30px -10px rgba(168, 85, 247, 0.2);
+        }
+
+        .btn-primary { background-color: #3b82f6; padding: 12px 32px; border-radius: 12px; font-weight: 700; transition: all 0.2s; color: white; }
+        .btn-primary:hover { background-color: #2563eb; transform: translateY(-2px); }
+        
+        .report-preview { 
+            border-left: 4px solid #3b82f6; 
+            background: rgba(59, 130, 246, 0.05); 
+            padding: 20px; 
+            margin-top: 16px; 
+            border-radius: 0 8px 8px 0; 
+            font-size: 1rem;
+            line-height: 1.6; 
+        }
+        .badge-pro { background: #a855f7; color: white; font-size: 10px; padding: 2px 8px; border-radius: 4px; vertical-align: middle; margin-left: 8px; text-transform: uppercase; }
+        
+        .preview-container { display: flex; overflow-x: auto; gap: 2rem; padding-bottom: 2rem; scrollbar-width: none; -ms-overflow-style: none; }
+        .preview-container::-webkit-scrollbar { display: none; }
+        .preview-card { min-width: 85%; flex-shrink: 0; }
+        @media (min-width: 768px) { .preview-card { min-width: 0; flex: 1; } }
+
+        /* Custom Scrollbar for Modals */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #0b0e14; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
+    </style>
+</head>
+<body class="antialiased leading-tight">
+
+    <nav class="flex justify-between items-center px-8 py-4 border-b border-gray-800 bg-gray-900/50 backdrop-blur-md sticky top-0 z-50">
+        <div class="text-2xl font-bold tracking-tighter uppercase">Blitz<span class="text-blue-500">Research</span></div>
+        <div class="hidden md:flex gap-8 items-center">
+            <a href="#previews" class="text-sm font-semibold uppercase tracking-wider hover:text-blue-400">Reports</a>
+            <a href="#pricing" class="text-sm font-semibold uppercase tracking-wider hover:text-blue-400">Pricing</a>
+            <button onclick="scrollToPricing()" class="btn-primary py-2 px-6">Try Free</button>
+        </div>
+    </nav>
+
+    <header class="max-w-6xl mx-auto px-8 pt-20 pb-12 text-center">
+        <h1 class="text-5xl md:text-7xl font-extrabold mb-6 tracking-tight leading-none text-white">
+            Turn public signals into <span class="gradient-text">decisions in minutes.</span>
+        </h1>
+        <p class="text-xl md:text-2xl text-gray-400 max-w-3xl mx-auto mb-10">
+            Analyze YouTube, Play Store, and Maps data instantly — spot winning formats, user complaints, and market gaps without building scrapers or dashboards.
+        </p>
+        <div class="flex flex-col md:flex-row gap-4 justify-center">
+            <button class="btn-primary text-lg" onclick="document.getElementById('previews').scrollIntoView({behavior:'smooth'})">See real reports</button>
+            <button class="px-12 py-4 border border-gray-700 rounded-xl font-bold hover:bg-gray-800 transition-all text-lg text-white" onclick="scrollToPricing()">Try free</button>
+        </div>
+    </header>
+
+    <section id="previews" class="max-w-6xl mx-auto px-8 py-16 border-t border-gray-800 scroll-mt-24">
+        <div class="text-center mb-16">
+            <h2 class="text-4xl font-bold mb-4">See what BlitzResearch finds in minutes</h2>
+            <p class="text-xl text-gray-500">These are real outputs generated from public data.</p>
+        </div>
+        
+        <div class="preview-container">
+            <div class="preview-card">
+                <div class="card-bg">
+                    <h3 class="font-bold text-2xl mb-2 text-blue-400">App Bug Hunter: INDMoney</h3>
+                    <p class="text-sm text-gray-500 mb-6">30 critical issues found in recent reviews</p>
+                    <div class="report-preview space-y-3">
+                        <p>• App crashes during transactions</p>
+                        <p>• Fake rooted-device detection</p>
+                        <p>• Withdrawal delays</p>
+                    </div>
+                    <p class="mt-6 text-sm font-bold text-gray-400 uppercase tracking-widest">📊 Based on 747 negative reviews</p>
+                    <button onclick="scrollToPricing()" class="mt-auto pt-8 text-blue-400 font-bold text-base hover:underline text-left transition-all">→ Try this on your app</button>
+                </div>
+            </div>
+
+            <div class="preview-card">
+                <div class="card-bg">
+                    <h3 class="font-bold text-2xl mb-2 text-purple-400">YouTube Format Miner</h3>
+                    <p class="text-sm text-gray-500 mb-6">Small creators beating big channels</p>
+                    <div class="report-preview space-y-3">
+                        <p>• Tutorial-based hauls</p>
+                        <p>• Transparent try-ons</p>
+                        <p>• Humor-led commentary</p>
+                    </div>
+                    <p class="mt-6 text-sm font-bold text-gray-400 uppercase tracking-widest">📊 Based on top viral videos</p>
+                    <button onclick="scrollToPricing()" class="mt-auto pt-8 text-purple-400 font-bold text-base hover:underline text-left transition-all">→ Analyze your niche</button>
+                </div>
+            </div>
+
+            <div class="preview-card">
+                <div class="card-bg">
+                    <h3 class="font-bold text-2xl mb-2 text-green-400">Market White Space</h3>
+                    <p class="text-sm text-gray-500 mb-6">No leader in Worli café market</p>
+                    <div class="report-preview space-y-3">
+                        <p>• 60 competitors analyzed</p>
+                        <p>• No dominant brand detected</p>
+                        <p>• High-density empty zones</p>
+                    </div>
+                    <p class="mt-6 text-sm font-bold text-gray-400 uppercase tracking-widest">📍 Based on local market density</p>
+                    <button onclick="scrollToPricing()" class="mt-auto pt-8 text-green-400 font-bold text-base hover:underline text-left transition-all">→ Run this on your topic</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="max-w-6xl mx-auto px-8 py-20 border-t border-gray-800">
+        <h2 class="text-4xl font-bold text-center mb-16">What you can do in minutes</h2>
+        <div class="grid md:grid-cols-3 gap-8">
+            <div class="card-bg">
+                <div class="text-blue-500 text-4xl mb-6">📊</div>
+                <h4 class="text-2xl font-bold mb-4">Format Miner</h4>
+                <p class="text-gray-400 text-base mb-6">Find winning content formats in any niche.</p>
+                <ul class="text-gray-400 text-sm space-y-3">
+                    <li>• Top hooks and title patterns</li>
+                    <li>• Thumbnail and length benchmarks</li>
+                    <li>• Trending creator analysis</li>
+                </ul>
+            </div>
+            <div class="card-bg">
+                <div class="text-purple-500 text-4xl mb-6">🎯</div>
+                <h4 class="text-2xl font-bold mb-4">Signal Miner</h4>
+                <p class="text-gray-400 text-base mb-6">Mine what audiences really want from comments.</p>
+                <ul class="text-gray-400 text-sm space-y-3">
+                    <li>• Extract pain points and complaints</li>
+                    <li>• FAQ and sentiment clustering</li>
+                    <li>• Emerging trend detection</li>
+                </ul>
+            </div>
+            <div class="card-bg">
+                <div class="text-green-500 text-4xl mb-6">🐞</div>
+                <h4 class="text-2xl font-bold mb-4">Play Store Intelligence</h4>
+                <p class="text-gray-400 text-base mb-6">Fix bugs and track product impact.</p>
+                <ul class="text-gray-400 text-sm space-y-3">
+                    <li>• Crash and bug summaries</li>
+                    <li>• Ranked feature requests</li>
+                    <li>• Before-After update analysis</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <section id="pricing" class="max-w-6xl mx-auto px-8 py-20 border-t border-gray-800 scroll-mt-24 text-center">
+        <h2 class="text-4xl font-bold mb-4">Simple credits. No subscriptions.</h2>
+        <p class="text-xl text-gray-400 mb-16">Buy credits once. Use them anytime.</p>
+        
+        <div class="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto items-stretch">
+            <div class="card-bg text-left border-gray-800">
+                <h4 class="text-xl font-bold mb-4 text-white">Free</h4>
+                <div class="text-4xl font-bold mb-6">$0</div>
+                <ul class="text-base text-gray-400 space-y-4 mb-10">
+                    <li>• Trial access</li>
+                    <li>• Raw data extractions</li>
+                    <li>• 1 full AI report</li>
+                </ul>
+                <button class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white">Start Exploring</button>
+            </div>
+            
+            <div class="card-bg border-blue-500/50 bg-gray-900/50 text-left scale-105 shadow-2xl shadow-blue-500/10">
+                <h4 class="text-xl font-bold mb-2 text-white">Starter</h4>
+                <div class="text-4xl font-bold mb-4">$19</div>
+                <div class="bg-blue-600/20 text-blue-400 text-sm font-bold py-2 rounded text-center mb-8 uppercase tracking-widest">100 credits included</div>
+                <ul class="text-base text-gray-400 space-y-4 mb-10">
+                    <li>• All analysis tools</li>
+                    <li>• ~5-10 Full reports</li>
+                    <li>• No scheduling</li>
+                </ul>
+                <button class="mt-auto w-full btn-primary py-4">Buy Credits</button>
+            </div>
+            
+            <div class="card-bg border-purple-500/50 bg-gray-900/50 text-left card-pro">
+                <h4 class="text-xl font-bold mb-2 text-white">Pro</h4>
+                <div class="text-4xl font-bold mb-4">$39</div>
+                <div class="bg-purple-600/20 text-purple-400 text-sm font-bold py-2 rounded text-center mb-8 uppercase tracking-widest">300 credits included</div>
+                <ul class="text-base text-gray-400 space-y-4 mb-10">
+                    <li>• Automated scheduling</li>
+                    <li>• All analysis tools</li>
+                    <li>• ~20-30 Full reports</li>
+                </ul>
+                <button class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white transition-all">Upgrade to Pro</button>
+            </div>
+        </div>
+        <p class="text-sm text-gray-600 mt-16 font-medium uppercase tracking-widest">Powered by Official platform APIs · Registered UDYAM-TS-20-0145583</p>
+    </section>
+
+    <footer class="py-16 border-t border-gray-800 text-center bg-gray-950">
+        <div class="max-w-6xl mx-auto px-8">
+            <p class="text-2xl font-bold text-white uppercase tracking-tighter mb-4">BlitzResearch</p>
+            
+            <div class="flex flex-wrap justify-center gap-6 mb-8 text-xs font-bold uppercase tracking-widest text-gray-400">
+                <button onclick="openModal('terms-modal')" class="hover:text-blue-500 transition-colors">Terms & Conditions</button>
+                <button onclick="openModal('refund-modal')" class="hover:text-blue-500 transition-colors">Refund Policy</button>
+                <button onclick="openModal('contact-modal')" class="hover:text-blue-500 transition-colors">Contact Us</button>
+            </div>
+
+            <p class="text-[10px] text-gray-600 uppercase tracking-widest">© 2026 BlitzResearch · A product of Aum AI Ventures</p>
+        </div>
+    </footer>
+
+    <div id="terms-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
+        <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="bg-gray-900 border border-gray-800 max-w-3xl w-full rounded-2xl p-8 shadow-2xl relative">
+                <button onclick="closeModal('terms-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
+                <h2 class="text-2xl font-bold mb-6 text-white">Terms & Conditions</h2>
+                <div class="text-gray-400 text-sm leading-relaxed space-y-4 max-h-[60vh] overflow-y-auto pr-4 custom-scrollbar text-left">
+                    <p>By accessing this webpage, you are agreeing to be bound by these Terms and Conditions (&ldquo;Terms&quot;) in a legally binding agreement between us (&ldquo;Merchant&rdquo; or &ldquo;us&rdquo; or &ldquo;we&rdquo; or &ldquo;our&rdquo;) and the User (&ldquo;you&rdquo; or &ldquo;your&rdquo;).</p>
+                    <p><strong>ELIGIBILITY:</strong> You hereby represent and warrant that you have the right, power, and authority to agree to the Terms, to become a party to a legally binding agreement and to perform your obligations here under.</p>
+                    <p><strong>PROHIBITED ACTIONS:</strong> Systematically retrieve data or other content from the Platform to create or compile, directly or indirectly, a collection, compilation, database, or directory without written permission from us is strictly prohibited.</p>
+                    <p><strong>GOVERNING LAWS:</strong> These terms of use, their subject matter and their formation, are governed by the laws of India. You and we both agree that the courts of India will have exclusive jurisdiction over any dispute.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="refund-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
+        <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="bg-gray-900 border border-gray-800 max-w-2xl w-full rounded-2xl p-8 shadow-2xl relative">
+                <button onclick="closeModal('refund-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
+                <h2 class="text-2xl font-bold mb-6 text-white">Refund & Cancellation</h2>
+                <div class="text-gray-400 text-sm leading-relaxed space-y-4 text-left">
+                    <p>Upon completing a Transaction, you are entering into a legally binding and enforceable agreement with us to purchase the product and/or service.</p>
+                    <p><strong>CANCELLATION:</strong> We shall retain the discretion in approving any cancellation requests. Once you have received the product and/or service, the only event where you can request for a replacement or a return and a refund is if the product and/or service does not match the description as mentioned on the Platform.</p>
+                    <p><strong>REFUND REQUESTS:</strong> Any request for refund must be submitted within three days from the date of the Transaction.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="contact-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
+        <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="bg-gray-900 border border-gray-800 max-w-md w-full rounded-2xl p-8 shadow-2xl relative">
+                <button onclick="closeModal('contact-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
+                <h2 class="text-2xl font-bold mb-6 text-white text-center">Contact Us</h2>
+                <div class="text-center space-y-6">
+                    <p class="text-gray-400">For support, grievances, or custom research requests, reach out at:</p>
+                    <a href="mailto:blitzresearch.help@gmail.com" class="block text-xl font-bold text-blue-500 hover:text-blue-400 transition-colors">blitzresearch.help@gmail.com</a>
+                    <div class="pt-6 border-t border-gray-800">
+                        <p class="text-xs text-gray-600">A product of Aum AI Ventures</p>
+                        <p class="text-xs text-gray-600">UDYAM-TS-20-0145583</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function scrollToPricing() {
+            document.getElementById('pricing').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            document.body.style.overflow = 'auto';
+        }
+
+        // URL Fragment Handler for Payment Gateways
+        function checkUrlHash() {
+            const hash = window.location.hash;
+            if (hash) {
+                const modalId = hash.substring(1);
+                if (document.getElementById(modalId)) {
+                    openModal(modalId);
+                }
+            }
+        }
+
+        window.addEventListener('load', checkUrlHash);
+        window.addEventListener('hashchange', checkUrlHash);
+
+        // Click outside to close
+        window.onclick = function(event) {
+            if (event.target.classList.contains('fixed')) {
+                event.target.classList.add('hidden');
+                document.body.style.overflow = 'auto';
+            }
+        }
+    </script>
+</body>
+</html>
