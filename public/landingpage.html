@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BlitzResearch | Decisions in Minutes</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
     <style>
         body { background-color: #0b0e14; color: #e2e8f0; font-family: sans-serif; margin: 0; padding: 0; scroll-behavior: smooth; }
         .gradient-text { background: linear-gradient(to right, #60a5fa, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
@@ -128,7 +129,7 @@
                     <button onclick="scrollToPricing()" class="mt-auto pt-8 text-green-400 font-bold text-base hover:underline text-left transition-all">→ Run this on your topic</button>
                 </div>
             </div>
-        </div>
+                </div>
     </section>
 
     <section class="max-w-6xl mx-auto px-8 py-20 border-t border-gray-800">
@@ -191,23 +192,23 @@
                     <li>• All analysis tools</li>
                     <li>• ~5-10 Full reports</li>
                     <li>• No scheduling</li>
-                </ul>
-                <button class="mt-auto w-full btn-primary py-4">Buy Credits</button>
-            </div>
+                            </ul>
+                <button onclick="startCheckout('starter')" class="mt-auto w-full btn-primary py-4">Get Starter Pack</button>
+                        </div>
             
             <div class="card-bg border-purple-500/50 bg-gray-900/50 text-left card-pro">
                 <h4 class="text-xl font-bold mb-2 text-white">Pro</h4>
                 <div class="text-4xl font-bold mb-4">₹1,499</div>
-                <div class="bg-purple-600/20 text-purple-400 text-sm font-bold py-2 rounded text-center mb-8 uppercase tracking-widest">300 credits included</div>
+                <div class="bg-purple-600/20 text-purple-400 text-sm font-bold py-2 rounded text-center mb-8 uppercase tracking-widest">200 credits included</div>
                 <ul class="text-base text-gray-400 space-y-4 mb-10">
                     <li>• Automated scheduling</li>
                     <li>• All analysis tools</li>
                     <li>• ~20-30 Full reports</li>
                 </ul>
-                <button class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white transition-all">Upgrade to Pro</button>
-            </div>
-        </div>
-        <p class="text-sm text-gray-600 mt-16 font-medium uppercase tracking-widest">Powered by Official platform APIs · Registered UDYAM-TS-20-0145583</p>
+                <button onclick="startCheckout('pro')" class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white transition-all">Get Pro Pack</button>
+                    </div>
+                </div>
+        <p class="text-sm text-gray-600 mt-16 font-medium uppercase tracking-widest">Powered by Official platform APIs · GSTIN: 36ACKFA9307N1ZW · Legal Name: AUMERA SRIVEDA LLP</p>
     </section>
 
     <footer class="py-16 border-t border-gray-800 text-center bg-gray-950">
@@ -221,7 +222,7 @@
             </div>
 
             <p class="text-[10px] text-gray-600 uppercase tracking-widest">© 2026 BlitzResearch · A product of Aum AI Ventures</p>
-        </div>
+                        </div>
     </footer>
 
     <div id="terms-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
@@ -236,8 +237,8 @@
                     <p><strong>GOVERNING LAWS:</strong> These terms of use, their subject matter and their formation, are governed by the laws of India. You and we both agree that the courts of India will have exclusive jurisdiction over any dispute.</p>
                 </div>
             </div>
-        </div>
-    </div>
+                        </div>
+                    </div>
 
     <div id="refund-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
@@ -251,7 +252,7 @@
                 </div>
             </div>
         </div>
-    </div>
+        </div>
 
     <div id="contact-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
@@ -262,15 +263,17 @@
                     <p class="text-gray-400">For support, grievances, or custom research requests, reach out at:</p>
                     <a href="mailto:blitzresearch.help@gmail.com" class="block text-xl font-bold text-blue-500 hover:text-blue-400 transition-colors">blitzresearch.help@gmail.com</a>
                     <div class="pt-6 border-t border-gray-800">
-                        <p class="text-xs text-gray-600">A product of Aum AI Ventures</p>
-                        <p class="text-xs text-gray-600">UDYAM-TS-20-0145583</p>
-                    </div>
-                </div>
+                        <p class="text-xs text-gray-600">Legal Name: AUMERA SRIVEDA LLP</p>
+                        <p class="text-xs text-gray-600">GSTIN: 36ACKFA9307N1ZW</p>
+            </div>
+            </div>
             </div>
         </div>
     </div>
 
     <script>
+        const PAYMENT_API_BASE = 'https://blitz-research-hosting.replit.app';
+
         function scrollToPricing() {
             document.getElementById('pricing').scrollIntoView({ behavior: 'smooth' });
         }
@@ -283,6 +286,90 @@
         function closeModal(id) {
             document.getElementById(id).classList.add('hidden');
             document.body.style.overflow = 'auto';
+        }
+
+        function getUserEmailForPayment() {
+            const stored = localStorage.getItem('blitzresearch_email');
+            const email = stored || window.prompt('Enter your account email to continue:');
+            if (!email) return null;
+            const normalized = email.trim().toLowerCase();
+            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
+            if (!valid) {
+                alert('Please enter a valid email address.');
+                return null;
+            }
+            localStorage.setItem('blitzresearch_email', normalized);
+            return normalized;
+        }
+
+        async function startCheckout(planId) {
+            try {
+                if (!window.Razorpay) {
+                    alert('Payment SDK failed to load. Please refresh and try again.');
+                    return;
+                }
+
+                const email = getUserEmailForPayment();
+                if (!email) return;
+
+                const orderRes = await fetch(`${PAYMENT_API_BASE}/create-order`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ planId, email }),
+                });
+                const order = await orderRes.json();
+
+                if (!orderRes.ok || order.error_code) {
+                    alert(order.message || 'Failed to create payment order. Please try again.');
+                    return;
+                }
+
+                const options = {
+                    key: order.keyId,
+                    amount: order.amount,
+                    currency: order.currency,
+                    name: 'BlitzResearch',
+                    description: `${order.planId} Plan`,
+                    order_id: order.orderId,
+                    prefill: { email: order.email },
+                    handler: async function (response) {
+                        try {
+                            const verifyRes = await fetch(`${PAYMENT_API_BASE}/verify-payment`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    email: order.email,
+                                    planId: order.planId,
+                                    razorpay_order_id: response.razorpay_order_id,
+                                    razorpay_payment_id: response.razorpay_payment_id,
+                                    razorpay_signature: response.razorpay_signature
+                                })
+                            });
+                            const result = await verifyRes.json();
+                            if (result.verified) {
+                                alert(`Payment successful! Tier: ${result.tier} | Credits: ${result.credits_balance}`);
+                            } else {
+                                alert(result.message || 'Payment verification failed. Contact support.');
+                            }
+                        } catch (err) {
+                            alert('Payment verification failed due to a network error. Please contact support.');
+                        }
+                    },
+                    modal: {
+                        ondismiss: function () {
+                            // User closed modal intentionally; no action needed.
+                        }
+                    }
+                };
+
+                const rzp = new Razorpay(options);
+                rzp.on('payment.failed', function () {
+                    alert('Payment failed. Please try again.');
+                });
+                rzp.open();
+            } catch (err) {
+                alert('Unable to start checkout right now. Please try again in a moment.');
+            }
         }
 
         // URL Fragment Handler for Payment Gateways
