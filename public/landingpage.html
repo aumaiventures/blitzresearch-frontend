@@ -181,7 +181,7 @@
                     <li>• Raw data extractions</li>
                     <li>• 1 full AI report</li>
                 </ul>
-                <button class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white">Start Exploring</button>
+                <button onclick="openModal('free-signup-modal')" class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white">Start Exploring</button>
             </div>
             
             <div class="card-bg border-blue-500/50 bg-gray-900/50 text-left scale-105 shadow-2xl shadow-blue-500/10">
@@ -193,7 +193,7 @@
                     <li>• ~5-10 Full reports</li>
                     <li>• No scheduling</li>
                             </ul>
-                <button onclick="startCheckout('starter')" class="mt-auto w-full btn-primary py-4">Get Starter Pack</button>
+                <button onclick="openPaymentEmailModal('starter')" class="mt-auto w-full btn-primary py-4">Get Starter Pack</button>
                         </div>
             
             <div class="card-bg border-purple-500/50 bg-gray-900/50 text-left card-pro">
@@ -205,7 +205,7 @@
                     <li>• All analysis tools</li>
                     <li>• ~20-30 Full reports</li>
                 </ul>
-                <button onclick="startCheckout('pro')" class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white transition-all">Get Pro Pack</button>
+                <button onclick="openPaymentEmailModal('pro')" class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white transition-all">Get Pro Pack</button>
                     </div>
                 </div>
         <p class="text-sm text-gray-600 mt-16 font-medium uppercase tracking-widest">Powered by Official platform APIs · GSTIN: 36ACKFA9307N1ZW · Legal Name: AUMERA SRIVEDA LLP</p>
@@ -224,6 +224,99 @@
             <p class="text-[10px] text-gray-600 uppercase tracking-widest">© 2026 BlitzResearch · A product of Aum AI Ventures</p>
                         </div>
     </footer>
+
+    <div id="free-signup-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
+        <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="bg-gray-900 border border-gray-800 max-w-md w-full rounded-2xl p-8 shadow-2xl relative">
+                <button onclick="closeModal('free-signup-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
+                <h2 class="text-2xl font-bold mb-3 text-white text-center">Start with the FREE tier</h2>
+                <p class="text-sm text-gray-400 mb-6 text-center">
+                    Enter your email to get instant FREE access. We’ll email you your access token and a summary of what the Free tier includes.
+                </p>
+                <div class="space-y-3">
+                    <label for="free-email-input" class="block text-xs font-semibold tracking-widest text-gray-400 uppercase">Work email</label>
+                    <input
+                        id="free-email-input"
+                        type="email"
+                        class="w-full px-3 py-2 rounded-lg bg-gray-950 border border-gray-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="you@company.com"
+                        onkeydown="if (event.key === 'Enter') { event.preventDefault(); handleFreeSignup(); }"
+                    />
+                    <p id="free-email-error" class="text-xs text-red-400 mt-1 hidden"></p>
+                    <p id="free-email-success" class="text-xs text-green-400 mt-1 hidden"></p>
+                    <button
+                        id="free-email-submit"
+                        onclick="handleFreeSignup()"
+                        class="w-full mt-4 btn-primary justify-center flex items-center"
+                    >
+                        Get Started
+                    </button>
+                    <p class="text-[10px] text-gray-600 mt-3 text-center">
+                        No card required. By continuing, you agree to receive onboarding emails about using your Free tier.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="payment-email-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
+        <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="bg-gray-900 border border-gray-800 max-w-md w-full rounded-2xl p-8 shadow-2xl relative">
+                <button onclick="closeModal('payment-email-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
+                <h2 class="text-2xl font-bold mb-3 text-white text-center">Enter your email to continue</h2>
+                <p class="text-sm text-gray-400 mb-2 text-center">
+                    We’ll send your receipt, access token, and login link to this email.
+                </p>
+                <p class="text-xs text-gray-500 mb-4 text-center uppercase tracking-widest">
+                    You’re choosing: <span id="payment-plan-label" class="text-blue-400 font-semibold normal-case"></span>
+                </p>
+                <div class="space-y-3">
+                    <label for="payment-email-input" class="block text-xs font-semibold tracking-widest text-gray-400 uppercase">Account email</label>
+                    <input
+                        id="payment-email-input"
+                        type="email"
+                        class="w-full px-3 py-2 rounded-lg bg-gray-950 border border-gray-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="you@company.com"
+                        onkeydown="if (event.key === 'Enter') { event.preventDefault(); handlePaymentEmailSubmit(); }"
+                    />
+                    <p id="payment-email-error" class="text-xs text-red-400 mt-1 hidden"></p>
+                    <button
+                        id="payment-email-submit"
+                        onclick="handlePaymentEmailSubmit()"
+                        class="w-full mt-4 btn-primary justify-center flex items-center"
+                    >
+                        Continue to payment
+                    </button>
+                    <p class="text-[10px] text-gray-600 mt-3 text-center">
+                        We only use this to create your account, send tokens, and email receipts.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="payment-success-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
+        <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="bg-gray-900 border border-gray-800 max-w-md w-full rounded-2xl p-8 shadow-2xl relative text-center">
+                <button onclick="closeModal('payment-success-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
+                <h2 class="text-2xl font-bold mb-3 text-white">Payment successful</h2>
+                <p class="text-sm text-gray-300 mb-3">
+                    Congrats! Your purchase is complete.
+                </p>
+                <p class="text-sm text-gray-400 mb-4">
+                    We’ve emailed your access token and login link to
+                    <span id="payment-success-email" class="font-semibold text-blue-400"></span>.
+                </p>
+                <p id="payment-success-plan" class="text-xs text-gray-500 mb-6 uppercase tracking-widest"></p>
+                <button
+                    onclick="closeModal('payment-success-modal')"
+                    class="w-full py-3 border border-gray-700 rounded-lg font-semibold text-sm text-white hover:bg-gray-800 transition-all"
+                >
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
 
     <div id="terms-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
@@ -273,6 +366,12 @@
 
     <script>
         const PAYMENT_API_BASE = 'https://blitz-research-hosting.replit.app';
+        const FREE_SIGNUP_ENDPOINT = `${PAYMENT_API_BASE}/signup-free`;
+        const PLAN_LABELS = {
+            starter: 'Starter Pack',
+            pro: 'Pro Pack'
+        };
+        let currentPlanId = null;
 
         function scrollToPricing() {
             document.getElementById('pricing').scrollIntoView({ behavior: 'smooth' });
@@ -288,28 +387,13 @@
             document.body.style.overflow = 'auto';
         }
 
-        function getUserEmailForPayment() {
-            const stored = localStorage.getItem('blitzresearch_email');
-            const email = stored || window.prompt('Enter your account email to continue:');
-            if (!email) return null;
-            const normalized = email.trim().toLowerCase();
-            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
-            if (!valid) {
-                alert('Please enter a valid email address.');
-                return null;
-            }
-            localStorage.setItem('blitzresearch_email', normalized);
-            return normalized;
-        }
-
-        async function startCheckout(planId) {
+        async function startCheckout(planId, email) {
             try {
                 if (!window.Razorpay) {
                     alert('Payment SDK failed to load. Please refresh and try again.');
                     return;
                 }
 
-                const email = getUserEmailForPayment();
                 if (!email) return;
 
                 const orderRes = await fetch(`${PAYMENT_API_BASE}/create-order`, {
@@ -347,7 +431,7 @@
                             });
                             const result = await verifyRes.json();
                             if (result.verified) {
-                                alert(`Payment successful! Tier: ${result.tier} | Credits: ${result.credits_balance}`);
+                                showPaymentSuccessModal(order.email, result.tier, result.credits_balance);
                             } else {
                                 alert(result.message || 'Payment verification failed. Contact support.');
                             }
@@ -370,6 +454,130 @@
             } catch (err) {
                 alert('Unable to start checkout right now. Please try again in a moment.');
             }
+        }
+
+        async function handleFreeSignup() {
+            const input = document.getElementById('free-email-input');
+            const errorEl = document.getElementById('free-email-error');
+            const successEl = document.getElementById('free-email-success');
+            const submitBtn = document.getElementById('free-email-submit');
+
+            if (!input || !errorEl || !successEl || !submitBtn) return;
+
+            const rawEmail = (input.value || '').trim().toLowerCase();
+            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
+
+            errorEl.classList.add('hidden');
+            successEl.classList.add('hidden');
+            errorEl.textContent = '';
+            successEl.textContent = '';
+
+            if (!rawEmail || !valid) {
+                errorEl.textContent = 'Please enter a valid email address.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Sending...';
+
+            try {
+                const res = await fetch(FREE_SIGNUP_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: rawEmail })
+                });
+
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok || data.success === false) {
+                    const msg = data.message || 'Unable to start your Free tier right now. Please try again.';
+                    errorEl.textContent = msg;
+                    errorEl.classList.remove('hidden');
+                    return;
+                }
+
+                successEl.textContent = "We've sent your access token to your email. Check your inbox!";
+                successEl.classList.remove('hidden');
+                localStorage.setItem('blitzresearch_email', rawEmail);
+            } catch (e) {
+                errorEl.textContent = 'Network error while signing you up. Please try again in a moment.';
+                errorEl.classList.remove('hidden');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Get Started';
+            }
+        }
+
+        function openPaymentEmailModal(planId) {
+            currentPlanId = planId;
+            const labelEl = document.getElementById('payment-plan-label');
+            const input = document.getElementById('payment-email-input');
+            const errorEl = document.getElementById('payment-email-error');
+            const stored = localStorage.getItem('blitzresearch_email') || '';
+
+            if (labelEl) {
+                labelEl.textContent = PLAN_LABELS[planId] || planId;
+            }
+            if (errorEl) {
+                errorEl.textContent = '';
+                errorEl.classList.add('hidden');
+            }
+            if (input) {
+                input.value = stored;
+                setTimeout(() => input.focus(), 0);
+            }
+
+            openModal('payment-email-modal');
+        }
+
+        async function handlePaymentEmailSubmit() {
+            const input = document.getElementById('payment-email-input');
+            const errorEl = document.getElementById('payment-email-error');
+            const submitBtn = document.getElementById('payment-email-submit');
+
+            if (!input || !errorEl || !submitBtn) return;
+
+            const rawEmail = (input.value || '').trim().toLowerCase();
+            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
+
+            errorEl.classList.add('hidden');
+            errorEl.textContent = '';
+
+            if (!rawEmail || !valid) {
+                errorEl.textContent = 'Please enter a valid email address.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Continuing...';
+
+            localStorage.setItem('blitzresearch_email', rawEmail);
+            closeModal('payment-email-modal');
+
+            try {
+                await startCheckout(currentPlanId, rawEmail);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Continue to payment';
+            }
+        }
+
+        function showPaymentSuccessModal(email, tier, credits) {
+            const emailEl = document.getElementById('payment-success-email');
+            const planEl = document.getElementById('payment-success-plan');
+
+            if (emailEl) {
+                emailEl.textContent = email || '';
+            }
+            if (planEl) {
+                const tierText = tier ? `Tier: ${tier}` : '';
+                const creditsText = typeof credits !== 'undefined' ? `Credits: ${credits}` : '';
+                planEl.textContent = [tierText, creditsText].filter(Boolean).join(' · ');
+            }
+
+            openModal('payment-success-modal');
         }
 
         // URL Fragment Handler for Payment Gateways
