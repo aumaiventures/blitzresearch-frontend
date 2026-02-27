@@ -19,11 +19,14 @@ import { PlanBilling } from '@/pages/PlanBilling'
 import { Schedules } from '@/pages/Schedules'
 import { useAuth } from '@/contexts/AuthContext'
 import { hasGoogleApiKey } from '@/lib/api'
+import { OnboardingWelcome, getOnboardingSeen } from '@/components/onboarding/OnboardingWelcome'
+import { OnboardingChooseTool } from '@/components/onboarding/OnboardingChooseTool'
 
 interface NavigationContext {
   decisionText?: string
   mode?: string
   prefillData?: Record<string, string>
+  fromOnboarding?: boolean
 }
 
 // Context Banner Component
@@ -60,18 +63,27 @@ const HOME_VARIANT: 'v1' | 'v2' | 'legacy' = 'v2'
 const HOME_V2_VARIANT: 'v2_cards' | 'v2_palette' | 'v2_preview' = 
   (import.meta.env.VITE_HOME_V2_VARIANT as 'v2_cards' | 'v2_palette' | 'v2_preview' | undefined) || 'v2_preview'
 
-interface NavigationContext {
-  decisionText?: string
-  mode?: string
-  prefillData?: Record<string, string>
-}
+type OnboardingStep = 'welcome' | 'choose_tool' | null
 
 export function AppShell() {
-  const { token, apiKeyStatus } = useAuth()
+  const { token, apiKeyStatus, userPlan } = useAuth()
   const [activeMainNav, setActiveMainNav] = useState<string>('Home')
   const [activeNestedNav, setActiveNestedNav] = useState<string | null>(null)
   const [navigationContext, setNavigationContext] = useState<NavigationContext | null>(null)
   const [showApiKeyModal, setShowApiKeyModal] = useState(false)
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>(null)
+  const [upgradeBannerDismissed, setUpgradeBannerDismissed] = useState(() =>
+    typeof localStorage !== 'undefined' && localStorage.getItem('blitzresearch_onboarding_upgrade_banner_dismissed') === 'true'
+  )
+
+  const showOnboardingOverlay =
+    Boolean(token && userPlan && !getOnboardingSeen() && !userPlan.first_extraction_done)
+
+  useEffect(() => {
+    if (showOnboardingOverlay && onboardingStep === null) {
+      setOnboardingStep('welcome')
+    }
+  }, [showOnboardingOverlay, onboardingStep])
 
   // Check if user needs to see API key reminder
   useEffect(() => {
@@ -154,12 +166,16 @@ export function AppShell() {
     } else {
       setActiveNestedNav(null)
     }
-    // Store navigation context for destination tool
     if (context) {
       setNavigationContext(context)
     } else {
       setNavigationContext(null)
     }
+  }
+
+  const handleOnboardingSelectTool = (mainNav: string, nestedNav: string) => {
+    setOnboardingStep(null)
+    handleNavigate(mainNav, nestedNav, { fromOnboarding: true })
   }
 
   // Helper to render Home component based on feature flag
@@ -309,6 +325,25 @@ export function AppShell() {
 
   return (
     <>
+      {/* Onboarding overlay */}
+      {showOnboardingOverlay && onboardingStep !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 backdrop-blur-sm p-6">
+          {onboardingStep === 'welcome' && (
+            <OnboardingWelcome
+              onStart={() => setOnboardingStep('choose_tool')}
+              onSkip={() => setOnboardingStep('choose_tool')}
+              onDontShowAgain={() => {
+                localStorage.setItem('blitzresearch_onboarding_seen', 'true')
+                setOnboardingStep(null)
+              }}
+            />
+          )}
+          {onboardingStep === 'choose_tool' && (
+            <OnboardingChooseTool onSelectTool={handleOnboardingSelectTool} />
+          )}
+        </div>
+      )}
+
       <div className="min-h-screen w-full flex">
         {/* Left Sidebar - Fixed Width */}
         <div className="w-[280px] flex-shrink-0">
@@ -324,6 +359,71 @@ export function AppShell() {
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-white">
           {/* Top Bar */}
           <TopBar />
+
+          {/* Step 6: Upgrade banner (after first extraction, tier-dependent) */}
+          {userPlan?.first_extraction_done && !upgradeBannerDismissed && (
+            userPlan.tier === 'FREE' ? (
+              <div className="flex items-center justify-between gap-4 px-6 py-3 bg-blue-50 border-b border-blue-200">
+                <p className="text-sm text-blue-900">
+                  Starter unlocks: 100 credits, deeper reports, no limits.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleNavigate('Settings', 'Plan & Billing')
+                      setUpgradeBannerDismissed(true)
+                      localStorage.setItem('blitzresearch_onboarding_upgrade_banner_dismissed', 'true')
+                    }}
+                    className="text-sm font-medium text-blue-700 hover:text-blue-900 underline"
+                  >
+                    Upgrade to Starter
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUpgradeBannerDismissed(true)
+                      localStorage.setItem('blitzresearch_onboarding_upgrade_banner_dismissed', 'true')
+                    }}
+                    className="text-blue-600 hover:text-blue-800 p-1"
+                    aria-label="Dismiss"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ) : userPlan.tier === 'STARTER' ? (
+              <div className="flex items-center justify-between gap-4 px-6 py-2 bg-gray-50 border-b border-gray-200">
+                <p className="text-sm text-gray-700">
+                  Get scheduling and full access with Pro.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleNavigate('Settings', 'Plan & Billing')
+                      setUpgradeBannerDismissed(true)
+                      localStorage.setItem('blitzresearch_onboarding_upgrade_banner_dismissed', 'true')
+                    }}
+                    className="text-sm font-medium text-gray-800 hover:text-gray-900 underline"
+                  >
+                    Upgrade to Pro
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUpgradeBannerDismissed(true)
+                      localStorage.setItem('blitzresearch_onboarding_upgrade_banner_dismissed', 'true')
+                    }}
+                    className="text-gray-500 hover:text-gray-700 p-1"
+                    aria-label="Dismiss"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ) : null
+          )}
           
           {/* Scrollable Main Content */}
           <main className="flex-1 overflow-y-auto bg-white w-full">

@@ -48,7 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
         expiry_date: plan.expiry_date || null,
         tier_expired: plan.tier_expired || false,
-        stored_tier: plan.stored_tier || plan.tier // Original tier before expiry check
+        stored_tier: plan.stored_tier || plan.tier, // Original tier before expiry check
+        first_extraction_done: plan.first_extraction_done ?? false,
+        free_ai_report_used: plan.free_ai_report_used ?? false
       })
       // Also update credits from plan
       setCredits(plan.credits_balance)

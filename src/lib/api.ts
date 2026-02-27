@@ -177,6 +177,10 @@ export interface UserPlanResponse {
   expiry_date?: string | null // tier_expires_at from backend
   tier_expired?: boolean // true if tier has expired
   stored_tier?: 'FREE' | 'STARTER' | 'PRO' // Original tier from DB (before expiry check)
+  /** Set by backend when user completes first extraction; used for onboarding. */
+  first_extraction_done?: boolean
+  /** Free tier: true when user has used their 1 AI report. */
+  free_ai_report_used?: boolean
 }
 
 // API Key Management

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Bug, Zap, Download, Rocket, CheckCircle, Loader2, Calendar } from 'lucide-react'
+import { Bug, Zap, Download, Rocket, CheckCircle, Loader2, Calendar, HelpCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn, markdownToHtmlReport } from '@/lib/utils'
@@ -18,14 +18,42 @@ interface NavigationContext {
   decisionText?: string
   mode?: string
   prefillData?: Record<string, string>
+  fromOnboarding?: boolean
 }
 
 interface BugHunterProps {
   navigationContext?: NavigationContext | null
 }
 
+function InputTooltip() {
+  const [show, setShow] = useState(false)
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        onMouseEnter={() => setShow(true)}
+        onMouseLeave={() => setShow(false)}
+        onFocus={() => setShow(true)}
+        onBlur={() => setShow(false)}
+        className="text-muted-foreground hover:text-foreground rounded p-0.5"
+        aria-label="Input help"
+      >
+        <HelpCircle className="h-4 w-4" />
+      </button>
+      {show && (
+        <span
+          className="absolute left-0 top-full z-10 mt-1 w-56 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
+          role="tooltip"
+        >
+          Paste a store link or paste raw review text. We&apos;ll detect the type.
+        </span>
+      )}
+    </span>
+  )
+}
+
 export function BugHunter({ navigationContext }: BugHunterProps = {}) {
-  const { token, credits, setCredits, userPlan } = useAuth()
+  const { token, credits, setCredits, userPlan, refreshUserPlan } = useAuth()
   // Mode is fixed to bug_hunter
   const selectedMode = 'Bug Hunter'
   const [isExtracting, setIsExtracting] = useState(false)
@@ -180,6 +208,7 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
       const preview = generateBugHunterPreview(reviewsForPreview, response.app_title)
       setPreviewJson(preview)
       setReportStatus('preview')
+      refreshUserPlan()
     } catch (err) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -274,6 +303,7 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
       setReportHtml(htmlReport)
       setReportStatus('full')
       setCredits(response.credits_remaining)
+      await refreshUserPlan()
     } catch (err: any) {
       if (err instanceof Error) {
         if (err.message.includes('Invalid token')) {
@@ -319,6 +349,46 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
     a.click()
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
+  }
+
+  const EXAMPLE_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.zepto.app'
+  const isFirstRunFromOnboarding = Boolean(
+    navigationContext?.fromOnboarding && !userPlan?.first_extraction_done
+  )
+
+  const handleTryWithSampleDataClick = () => {
+    setPlayStoreUrl(EXAMPLE_PLAY_STORE_URL)
+    setError(null)
+    const maxRevs = parseInt(maxReviews, 10)
+    if (!token || isNaN(maxRevs) || maxRevs < 100 || maxRevs > 10000) return
+    setError(null)
+    setIsExtracting(true)
+    extractReviews(token, EXAMPLE_PLAY_STORE_URL, maxRevs)
+      .then((response) => {
+        const sampleDistribution = calculateSampleDistribution(response.reviews)
+        setExtractedData({
+          reviews: response.reviews,
+          app_title: response.app_title,
+          global_stats: response.global_stats,
+          sample_stats: sampleDistribution,
+          total_scraped: response.total_scraped,
+          clean_reviews: response.clean_reviews,
+          duplicates: response.duplicates,
+          quality_score: response.quality_score,
+        })
+        const reviewsForPreview = response.reviews.map((r) => ({
+          rating: r.Rating,
+          review_text: r.Review_Text,
+        }))
+        setPreviewJson(generateBugHunterPreview(reviewsForPreview, response.app_title))
+        setReportStatus('preview')
+        refreshUserPlan()
+      })
+      .catch((err) => {
+        if (err instanceof Error) setError(err.message || 'Extraction failed.')
+        else setError('An unexpected error occurred.')
+      })
+      .finally(() => setIsExtracting(false))
   }
 
   const handleDownloadReport = () => {
@@ -383,6 +453,34 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
         </div>
       </div>
 
+      {/* First-run from onboarding: example + Try with sample */}
+      {isFirstRunFromOnboarding && (
+        <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-4 space-y-3">
+          <p className="text-sm font-medium text-black">
+            Try your first extraction with a sample app:
+          </p>
+          <p className="text-xs text-muted-foreground font-mono break-all">
+            {EXAMPLE_PLAY_STORE_URL}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={handleTryWithSampleDataClick}
+            disabled={isExtracting}
+          >
+            {isExtracting ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Extracting…
+              </>
+            ) : (
+              'Try with sample data'
+            )}
+          </Button>
+        </div>
+      )}
+
       {/* Step 2: Input Form */}
       <div className="space-y-4">
         <div className="flex items-center gap-4">
@@ -396,7 +494,10 @@ export function BugHunter({ navigationContext }: BugHunterProps = {}) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Play Store URL */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-black">Play Store URL</label>
+              <label className="text-sm font-medium text-black inline-flex items-center gap-1">
+                Play Store URL
+                <InputTooltip />
+              </label>
               <Input
                 type="url"
                 placeholder="https://play.google.com/store/apps/details?id=..."
