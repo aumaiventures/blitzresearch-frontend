@@ -49,12 +49,15 @@ export function OnboardingChooseTool({ onSelectTool }: OnboardingChooseToolProps
   const isFree = tier === 'FREE'
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-4xl rounded-2xl border bg-card p-8 shadow-xl">
       <h2 className="text-xl font-bold text-center text-foreground mb-2">
         What can you analyze?
       </h2>
-      <p className="text-center text-muted-foreground text-sm mb-8">
+      <p className="text-center text-muted-foreground text-sm mb-2">
         Choose a tool to run your first extraction.
+      </p>
+      <p className="text-center text-muted-foreground text-xs mb-6">
+        Hover over a card for details.
       </p>
 
       <div className="grid gap-6 sm:grid-cols-3">

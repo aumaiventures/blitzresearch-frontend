@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar'
 import { TopBar } from '@/components/TopBar'
@@ -79,11 +79,18 @@ export function AppShell() {
   const showOnboardingOverlay =
     Boolean(token && userPlan && !getOnboardingSeen() && !userPlan.first_extraction_done)
 
+  // Only set step to 'welcome' when overlay first appears — not when user has just chosen a tool (step null)
+  const didShowOverlayRef = useRef(false)
   useEffect(() => {
-    if (showOnboardingOverlay && onboardingStep === null) {
+    if (!showOnboardingOverlay) {
+      didShowOverlayRef.current = false
+      return
+    }
+    if (showOnboardingOverlay && !didShowOverlayRef.current) {
+      didShowOverlayRef.current = true
       setOnboardingStep('welcome')
     }
-  }, [showOnboardingOverlay, onboardingStep])
+  }, [showOnboardingOverlay])
 
   // Check if user needs to see API key reminder
   useEffect(() => {
@@ -325,9 +332,9 @@ export function AppShell() {
 
   return (
     <>
-      {/* Onboarding overlay */}
+      {/* Onboarding overlay — light overlay so app stays visible behind */}
       {showOnboardingOverlay && onboardingStep !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 backdrop-blur-sm p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6">
           {onboardingStep === 'welcome' && (
             <OnboardingWelcome
               onStart={() => setOnboardingStep('choose_tool')}

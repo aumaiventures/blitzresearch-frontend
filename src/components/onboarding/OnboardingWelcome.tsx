@@ -83,7 +83,7 @@ export function OnboardingWelcome({ onStart, onSkip, onDontShowAgain }: Onboardi
   }
 
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border bg-card p-8 text-center shadow-sm">
+    <div className="mx-auto max-w-lg rounded-2xl border bg-card p-8 text-center shadow-xl">
       <h1 className="text-2xl font-bold text-foreground">Welcome to BlitzResearch</h1>
 
       <div className="mt-6 space-y-2 text-left rounded-lg bg-muted/50 p-4">
