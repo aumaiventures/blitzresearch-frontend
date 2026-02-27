@@ -380,10 +380,6 @@
             starter: 'Starter Pack',
             pro: 'Pro Pack'
         };
-        const PLAN_CODES = {
-            starter: 'STARTER',
-            pro: 'PRO'
-        };
         let currentPlanId = null;
 
         function scrollToPricing() {
@@ -409,7 +405,7 @@
 
                 if (!email) return;
 
-                const backendPlan = PLAN_CODES[planId] || (planId || '').toUpperCase();
+                const backendPlan = planId;
 
                 const orderRes = await fetch(`${PAYMENT_API_BASE}/create-order`, {
                     method: 'POST',
