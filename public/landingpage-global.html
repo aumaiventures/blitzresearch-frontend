@@ -245,6 +245,14 @@
                     <p id="free-email-error" class="text-xs text-red-400 mt-1 hidden"></p>
                     <p id="free-email-success" class="text-xs text-green-400 mt-1 hidden"></p>
                     <button
+                        id="free-resend-button"
+                        onclick="handleFreeResend()"
+                        class="w-full mt-2 py-2 border border-gray-700 rounded-lg font-semibold text-xs text-white hover:bg-gray-800 transition-all hidden"
+                    >
+                        Resend token
+                    </button>
+                    <p id="free-resend-status" class="text-xs text-gray-400 mt-1 hidden"></p>
+                    <button
                         id="free-email-submit"
                         onclick="handleFreeSignup()"
                         class="w-full mt-4 btn-primary justify-center flex items-center"
@@ -367,9 +375,14 @@
     <script>
         const PAYMENT_API_BASE = 'https://blitz-research-hosting.replit.app';
         const FREE_SIGNUP_ENDPOINT = `${PAYMENT_API_BASE}/signup-free`;
+        const RESEND_TOKEN_ENDPOINT = `${PAYMENT_API_BASE}/resend-token`;
         const PLAN_LABELS = {
             starter: 'Starter Pack',
             pro: 'Pro Pack'
+        };
+        const PLAN_CODES = {
+            starter: 'STARTER',
+            pro: 'PRO'
         };
         let currentPlanId = null;
 
@@ -396,10 +409,12 @@
 
                 if (!email) return;
 
+                const backendPlan = PLAN_CODES[planId] || (planId || '').toUpperCase();
+
                 const orderRes = await fetch(`${PAYMENT_API_BASE}/create-order`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ planId, email }),
+                    body: JSON.stringify({ plan: backendPlan, email }),
                 });
                 const order = await orderRes.json();
 
@@ -409,12 +424,12 @@
                 }
 
                 const options = {
-                    key: order.keyId,
+                    key: order.razorpay_key_id,
                     amount: order.amount,
                     currency: order.currency,
                     name: 'BlitzResearch',
-                    description: `${order.planId} Plan`,
-                    order_id: order.orderId,
+                    description: PLAN_LABELS[planId] || `${backendPlan} Plan`,
+                    order_id: order.order_id,
                     prefill: { email: order.email },
                     handler: async function (response) {
                         try {
@@ -423,17 +438,23 @@
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({
                                     email: order.email,
-                                    planId: order.planId,
+                                    plan: backendPlan,
                                     razorpay_order_id: response.razorpay_order_id,
                                     razorpay_payment_id: response.razorpay_payment_id,
                                     razorpay_signature: response.razorpay_signature
                                 })
                             });
                             const result = await verifyRes.json();
-                            if (result.verified) {
-                                showPaymentSuccessModal(order.email, result.tier, result.credits_balance);
+                            if (verifyRes.ok && result && result.success && result.access_token) {
+                                try {
+                                    localStorage.setItem('blitzresearch_access_token', result.access_token);
+                                } catch (e) {
+                                    // ignore storage errors
+                                }
+                                showPaymentSuccessModal(order.email, PLAN_LABELS[planId] || backendPlan);
+                                window.location.href = '/';
                             } else {
-                                alert(result.message || 'Payment verification failed. Contact support.');
+                                alert((result && result.message) || 'Payment verification failed. Contact support.');
                             }
                         } catch (err) {
                             alert('Payment verification failed due to a network error. Please contact support.');
@@ -461,6 +482,8 @@
             const errorEl = document.getElementById('free-email-error');
             const successEl = document.getElementById('free-email-success');
             const submitBtn = document.getElementById('free-email-submit');
+            const resendBtn = document.getElementById('free-resend-button');
+            const resendStatusEl = document.getElementById('free-resend-status');
 
             if (!input || !errorEl || !successEl || !submitBtn) return;
 
@@ -471,6 +494,13 @@
             successEl.classList.add('hidden');
             errorEl.textContent = '';
             successEl.textContent = '';
+            if (resendBtn) {
+                resendBtn.classList.add('hidden');
+            }
+            if (resendStatusEl) {
+                resendStatusEl.textContent = '';
+                resendStatusEl.classList.add('hidden');
+            }
 
             if (!rawEmail || !valid) {
                 errorEl.textContent = 'Please enter a valid email address.';
@@ -490,6 +520,20 @@
 
                 const data = await res.json().catch(() => ({}));
 
+                if (res.status === 409 && data && data.error_code === 'ALREADY_REGISTERED') {
+                    const msg = data.message || "You're already signed up with this email.";
+                    errorEl.textContent = msg;
+                    errorEl.classList.remove('hidden');
+                    if (resendBtn) {
+                        resendBtn.classList.remove('hidden');
+                    }
+                    if (resendStatusEl) {
+                        resendStatusEl.textContent = '';
+                        resendStatusEl.classList.add('hidden');
+                    }
+                    return;
+                }
+
                 if (!res.ok || data.success === false) {
                     const msg = data.message || 'Unable to start your Free tier right now. Please try again.';
                     errorEl.textContent = msg;
@@ -497,7 +541,8 @@
                     return;
                 }
 
-                successEl.textContent = "We've sent your access token to your email. Check your inbox!";
+                const successMsg = data.message || 'Check your email for your access token';
+                successEl.textContent = successMsg;
                 successEl.classList.remove('hidden');
                 localStorage.setItem('blitzresearch_email', rawEmail);
             } catch (e) {
@@ -506,6 +551,61 @@
             } finally {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Get Started';
+            }
+        }
+
+        async function handleFreeResend() {
+            const input = document.getElementById('free-email-input');
+            const errorEl = document.getElementById('free-email-error');
+            const statusEl = document.getElementById('free-resend-status');
+            const resendBtn = document.getElementById('free-resend-button');
+
+            if (!input || !errorEl || !statusEl || !resendBtn) return;
+
+            const rawEmail = (input.value || '').trim().toLowerCase();
+            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
+
+            errorEl.classList.add('hidden');
+            errorEl.textContent = '';
+            statusEl.classList.add('hidden');
+            statusEl.textContent = '';
+
+            if (!rawEmail || !valid) {
+                errorEl.textContent = 'Please enter a valid email address.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            resendBtn.disabled = true;
+            resendBtn.textContent = 'Resending...';
+
+            try {
+                const res = await fetch(RESEND_TOKEN_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: rawEmail })
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.status === 429 && data && data.error_code === 'RATE_LIMITED') {
+                    statusEl.textContent = data.message || 'Please wait a bit before requesting again.';
+                } else if (res.ok) {
+                    statusEl.textContent = 'Check your inbox and spam folder.';
+                } else {
+                    errorEl.textContent = data.message || 'Unable to resend token right now. Please try again.';
+                    errorEl.classList.remove('hidden');
+                    resendBtn.disabled = false;
+                    resendBtn.textContent = 'Resend token';
+                    return;
+                }
+
+                statusEl.classList.remove('hidden');
+            } catch (e) {
+                errorEl.textContent = 'Network error while resending token. Please try again in a moment.';
+                errorEl.classList.remove('hidden');
+            } finally {
+                resendBtn.disabled = false;
+                resendBtn.textContent = 'Resend token';
             }
         }
 
@@ -564,7 +664,7 @@
             }
         }
 
-        function showPaymentSuccessModal(email, tier, credits) {
+        function showPaymentSuccessModal(email, planLabel) {
             const emailEl = document.getElementById('payment-success-email');
             const planEl = document.getElementById('payment-success-plan');
 
@@ -572,9 +672,7 @@
                 emailEl.textContent = email || '';
             }
             if (planEl) {
-                const tierText = tier ? `Tier: ${tier}` : '';
-                const creditsText = typeof credits !== 'undefined' ? `Credits: ${credits}` : '';
-                planEl.textContent = [tierText, creditsText].filter(Boolean).join(' · ');
+                planEl.textContent = planLabel ? `Plan: ${planLabel}` : '';
             }
 
             openModal('payment-success-modal');
