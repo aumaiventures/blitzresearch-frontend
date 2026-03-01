@@ -195,7 +195,8 @@ export function Sidebar({ activeMainNav, activeNestedNav, onMainNavClick, onNest
                     
                     {subItems.map((subItem) => {
                       const SubIcon = subItem.icon
-                      const isSubActive = activeNestedNav === subItem.label
+                      const isSubActive =
+                        activeMainNav === item.label && activeNestedNav === subItem.label
                       const isSubDisabled = subItem.disabled
                       return (
                           <button

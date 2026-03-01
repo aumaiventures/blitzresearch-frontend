@@ -98,14 +98,15 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
       title: '2-App Comparison',
       description: 'Compare two apps side-by-side with AI analysis.',
       available: true,
-      credits: `${CREDIT_TIERS.DEEP.credits}-${CREDIT_TIERS.DEEP.credits + 10}cr`,
+      // Store credit range without suffix; we append "cr" in the badge.
+      credits: `${CREDIT_TIERS.DEEP.credits}-${CREDIT_TIERS.DEEP.credits + 10}`,
     },
     {
       id: '3-App',
       title: '3-App Comparison',
       description: 'Compare three apps side-by-side with AI analysis.',
       available: true,
-      credits: `${CREDIT_TIERS.DEEP.credits}-${CREDIT_TIERS.DEEP.credits + 10}cr`,
+      credits: `${CREDIT_TIERS.DEEP.credits}-${CREDIT_TIERS.DEEP.credits + 10}`,
     },
   ]
 
@@ -496,11 +497,13 @@ export function AppComparator({ navigationContext }: AppComparatorProps = {}) {
                   {/* Credits badge */}
                   {!isDisabled && (
                     <div className="absolute top-3 right-3">
-                      <span className={cn(
-                        "text-xs font-medium",
-                        isSelected ? "text-black" : "text-gray-600"
-                      )}>
-                        {mode.credits === 0 ? 'FREE' : `${mode.credits}cr`}
+                      <span
+                        className={cn(
+                          'text-xs font-medium',
+                          isSelected ? 'text-black' : 'text-gray-600'
+                        )}
+                      >
+                        {`${mode.credits} cr`}
                       </span>
                     </div>
                   )}
