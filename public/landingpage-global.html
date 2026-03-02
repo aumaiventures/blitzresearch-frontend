@@ -3,55 +3,243 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BlitzResearch | Decisions in Minutes (Global)</title>
+    <title>BlitzResearch | Turn Public Data Into Decisions in Minutes</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
     <style>
         body { background-color: #0b0e14; color: #e2e8f0; font-family: sans-serif; margin: 0; padding: 0; scroll-behavior: smooth; }
+
         .gradient-text { background: linear-gradient(to right, #60a5fa, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-        
-        .card-bg { 
-            background-color: #161b22; 
-            border: 1px solid #30363d; 
-            border-radius: 16px; 
-            padding: 32px; 
-            transition: all 0.3s ease; 
-            height: 100%; 
-            display: flex; 
-            flex-direction: column; 
+
+        .card-bg {
+            background-color: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 16px;
+            padding: 32px;
+            transition: all 0.3s ease;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
         }
-        .card-bg:hover { 
-            border-color: #3b82f6; 
-            background-color: #1c2128; 
+        .card-bg:hover {
+            background-color: #1c2128;
             transform: translateY(-4px);
             box-shadow: 0 10px 30px -10px rgba(59, 130, 246, 0.2);
         }
-        
-        .card-pro:hover { 
-            border-color: #a855f7; 
-            box-shadow: 0 10px 30px -10px rgba(168, 85, 247, 0.2);
+
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+            color: white;
+            font-weight: 700;
+            padding: 14px 28px;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        .hero-headline {
+            font-size: clamp(2.2rem, 5.5vw, 4rem);
+            font-weight: 900;
+            line-height: 1.05;
+            letter-spacing: -0.02em;
         }
 
-        .btn-primary { background-color: #3b82f6; padding: 12px 32px; border-radius: 12px; font-weight: 700; transition: all 0.2s; color: white; }
-        .btn-primary:hover { background-color: #2563eb; transform: translateY(-2px); }
-        
-        .report-preview { 
-            border-left: 4px solid #3b82f6; 
-            background: rgba(59, 130, 246, 0.05); 
-            padding: 20px; 
-            margin-top: 16px; 
-            border-radius: 0 8px 8px 0; 
-            font-size: 1rem;
-            line-height: 1.6; 
+        /* Platform pills */
+        .platform-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 5px 14px; border-radius: 20px;
+            font-size: 12px; font-weight: 700;
         }
-        .badge-pro { background: #a855f7; color: white; font-size: 10px; padding: 2px 8px; border-radius: 4px; vertical-align: middle; margin-left: 8px; text-transform: uppercase; }
-        
-        .preview-container { display: flex; overflow-x: auto; gap: 2rem; padding-bottom: 2rem; scrollbar-width: none; -ms-overflow-style: none; }
-        .preview-container::-webkit-scrollbar { display: none; }
-        .preview-card { min-width: 85%; flex-shrink: 0; }
-        @media (min-width: 768px) { .preview-card { min-width: 0; flex: 1; } }
+        .platform-pill.ps { background: rgba(34,197,94,.12); color: #4ade80; border: 1px solid rgba(34,197,94,.2); }
+        .platform-pill.yt { background: rgba(239,68,68,.12); color: #f87171; border: 1px solid rgba(239,68,68,.2); }
+        .platform-pill.gm { background: rgba(59,130,246,.12); color: #60a5fa; border: 1px solid rgba(59,130,246,.2); }
 
-        /* Custom Scrollbar for Modals */
+        /* Feature grid — 3 platform columns */
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+        }
+        @media (max-width: 900px) { .feature-grid { grid-template-columns: 1fr; } }
+
+        /* Tool list inside platform card */
+        .tool-list { list-style: none; padding: 0; margin: 0; }
+        .tool-list li {
+            padding: 8px 0;
+            font-size: 13px;
+            color: #9ca3af;
+            border-bottom: 1px solid #1f2937;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .tool-list li:last-child { border-bottom: none; }
+        .tool-badge {
+            font-size: 9px; font-weight: 700;
+            background: rgba(168,85,247,.15); color: #c084fc;
+            padding: 1px 6px; border-radius: 4px;
+            text-transform: uppercase; letter-spacing: .06em;
+            margin-left: auto;
+        }
+
+        /* Pricing grid */
+        .pricing-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+        }
+        @media (max-width: 768px) { .pricing-grid { grid-template-columns: 1fr; max-width: 360px; margin: 0 auto; } }
+
+        /* App UI Mockup */
+        .app-mockup {
+            background: #ffffff;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 25px 60px -10px rgba(0,0,0,0.5);
+            border: 1px solid #30363d;
+        }
+        .mockup-browser-bar {
+            background: #f1f3f4;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 1px solid #dde1e7;
+        }
+        .mockup-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+        .mockup-url-bar {
+            background: #fff;
+            border: 1px solid #dde1e7;
+            border-radius: 20px;
+            padding: 4px 14px;
+            font-size: 11px;
+            color: #4b5563;
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .mockup-body { display: flex; min-height: 300px; }
+        .mockup-sidebar {
+            width: 140px;
+            flex-shrink: 0;
+            background: #f8f9fa;
+            border-right: 1px solid #e5e7eb;
+            padding: 12px 0;
+            overflow: hidden;
+        }
+        .mockup-sidebar-item {
+            padding: 6px 16px;
+            font-size: 11px;
+            color: #6b7280;
+            cursor: default;
+        }
+        .mockup-sidebar-item.active {
+            background: rgba(59,130,246,.1);
+            color: #3b82f6;
+            border-left: 2px solid #3b82f6;
+            font-weight: 600;
+        }
+        .mockup-sidebar-header {
+            padding: 6px 16px 2px;
+            font-size: 9px;
+            color: #4b5563;
+            text-transform: uppercase;
+            letter-spacing: .08em;
+            font-weight: 700;
+        }
+        .mockup-content {
+            flex: 1;
+            padding: 16px 20px;
+            overflow: hidden;
+            background: #fff;
+        }
+
+        /* Report header */
+        .report-meta {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #f8f9fa; border: 1px solid #e5e7eb; border-radius: 8px;
+            padding: 8px 12px; margin-bottom: 8px; gap: 8px;
+        }
+        .report-meta-app { font-size: 11px; font-weight: 700; color: #111827; }
+        .report-meta-sub { font-size: 9px; color: #9ca3af; }
+        .report-badge {
+            font-size: 9px; font-weight: 700; color: #3b82f6;
+            background: #eff6ff; border: 1px solid #bfdbfe;
+            border-radius: 20px; padding: 2px 8px; white-space: nowrap; flex-shrink: 0;
+        }
+
+        /* Dashboard compact platform cards */
+        .dash-card {
+            border-radius: 7px; border: 1px solid; border-left: 3px solid;
+            padding: 8px 11px; margin-bottom: 7px; background: #fff;
+        }
+        .dash-card.ps { border-color: #dcfce7; border-left-color: #22c55e; }
+        .dash-card.yt { border-color: #fee2e2; border-left-color: #ef4444; }
+        .dash-card.gm { border-color: #dbeafe; border-left-color: #3b82f6; }
+        .dash-plat { font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; margin-bottom: 2px; }
+        .dash-plat.ps { color: #16a34a; }
+        .dash-plat.yt { color: #dc2626; }
+        .dash-plat.gm { color: #2563eb; }
+        .dash-tool-name { font-size: 11px; font-weight: 700; color: #111827; margin-bottom: 4px; }
+        .dash-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 3px; }
+        .dash-chip { font-size: 8px; font-weight: 700; padding: 2px 6px; border-radius: 20px; }
+        .dash-chip.critical { background: #fef2f2; color: #dc2626; }
+        .dash-chip.high { background: #fef9c3; color: #a16207; }
+        .dash-chip.top { background: #fef2f2; color: #dc2626; }
+        .dash-chip.win { background: #f5f3ff; color: #7c3aed; }
+        .dash-chip.challenger { background: #fff7ed; color: #c2410c; }
+        .dash-chip.whitespace { background: #f0fdf4; color: #16a34a; }
+        .dash-chip.neutral { background: #f3f4f6; color: #6b7280; }
+        .dash-finding { font-size: 9px; color: #6b7280; font-style: italic; }
+
+        .report-fade {
+            position: absolute; bottom: 0; left: 0; right: 0; height: 56px;
+            background: linear-gradient(to bottom, transparent, rgba(255,255,255,.95) 55%, #fff);
+            display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px;
+        }
+        .report-more { font-size: 10px; font-weight: 700; color: #9ca3af; letter-spacing: .05em; }
+
+        /* Social proof bar */
+        .proof-bar {
+            display: flex; flex-wrap: wrap; justify-content: center;
+            align-items: center; gap: 12px; padding: 16px 0;
+        }
+        .proof-dot { color: #30363d; }
+
+        /* Step number circles */
+        .step-number {
+            width: 48px; height: 48px; border-radius: 50%;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 900; font-size: 1.2rem; flex-shrink: 0;
+        }
+
+        /* FAQ */
+        details { border-bottom: 1px solid #1f2937; padding: 12px 0; }
+        details summary { cursor: pointer; list-style: none; position: relative; }
+        details summary::-webkit-details-marker { display: none; }
+        details summary::after {
+            content: '+'; position: absolute; right: 0; top: 50%;
+            transform: translateY(-50%); font-size: 1.25rem; color: #4b5563; transition: transform .2s;
+        }
+        details[open] summary::after { content: '−'; }
+
+        /* Mobile sticky CTA */
+        #mobile-sticky-cta {
+            display: none;
+            position: fixed; bottom: 0; left: 0; right: 0;
+            background: #0b0e14; border-top: 1px solid #1f2937;
+            padding: 12px 16px 20px; z-index: 50;
+        }
+        @media (max-width: 767px) { #mobile-sticky-cta { display: block; } }
+
+        /* Custom scrollbar */
         .custom-scrollbar::-webkit-scrollbar { width: 6px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: #0b0e14; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
@@ -59,179 +247,392 @@
 </head>
 <body class="antialiased leading-tight">
 
-    <nav class="flex justify-between items-center px-8 py-4 border-b border-gray-800 bg-gray-900/50 backdrop-blur-md sticky top-0 z-50">
-        <div class="text-2xl font-bold tracking-tighter uppercase">Blitz<span class="text-blue-500">Research</span></div>
-        <div class="hidden md:flex gap-8 items-center">
-            <a href="#previews" class="text-sm font-semibold uppercase tracking-wider hover:text-blue-400">Reports</a>
-            <a href="#pricing" class="text-sm font-semibold uppercase tracking-wider hover:text-blue-400">Pricing</a>
-            <button onclick="scrollToPricing()" class="btn-primary py-2 px-6">Try Free</button>
+    <!-- NAV -->
+    <nav class="flex justify-between items-center px-6 md:px-8 py-4 border-b border-gray-800 bg-gray-900/50 backdrop-blur-md sticky top-0 z-50">
+        <div class="text-xl md:text-2xl font-bold tracking-tighter uppercase">Blitz<span class="text-blue-500">Research</span></div>
+        <div class="flex gap-4 items-center">
+            <a href="#proof" class="hidden md:block text-sm font-semibold text-gray-400 hover:text-white transition-colors">Reports</a>
+            <a href="#tools" class="hidden md:block text-sm font-semibold text-gray-400 hover:text-white transition-colors">Tools</a>
+            <a href="#pricing" class="hidden md:block text-sm font-semibold text-gray-400 hover:text-white transition-colors">Pricing</a>
+            <button onclick="openModal('free-signup-modal')" class="btn-primary py-2 px-5 text-sm">Try Free</button>
         </div>
     </nav>
 
-    <header class="max-w-6xl mx-auto px-8 pt-20 pb-12 text-center">
-        <h1 class="text-5xl md:text-7xl font-extrabold mb-6 tracking-tight leading-none text-white">
-            Turn public signals into <span class="gradient-text">decisions in minutes.</span>
+    <!-- HERO -->
+    <header class="max-w-5xl mx-auto px-6 md:px-8 pt-20 pb-12 text-center">
+        <p class="text-xs font-bold uppercase tracking-widest text-blue-500 mb-5">Play Store · YouTube · Google Maps</p>
+        <h1 class="hero-headline text-white mb-6">
+            Everything your customers say in public.<br class="hidden md:inline">
+            <span class="gradient-text"> Researched in minutes.</span>
         </h1>
-        <p class="text-xl md:text-2xl text-gray-400 max-w-3xl mx-auto mb-10">
-            Analyze YouTube, Play Store, and Maps data instantly — spot winning formats, user complaints, and market gaps without building scrapers or dashboards.
+        <p class="text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
+            BlitzResearch turns Play Store reviews, YouTube comments, and Google Maps data into ranked, actionable insights — no code, no analysts, no waiting.
         </p>
-        <div class="flex flex-col md:flex-row gap-4 justify-center">
-            <button class="btn-primary text-lg" onclick="document.getElementById('previews').scrollIntoView({behavior:'smooth'})">See real reports</button>
-            <button class="px-12 py-4 border border-gray-700 rounded-xl font-bold hover:bg-gray-800 transition-all text-lg text-white" onclick="scrollToPricing()">Try free</button>
+        <div class="flex flex-col sm:flex-row gap-4 justify-center mb-10">
+            <button onclick="openModal('free-signup-modal')" class="btn-primary text-base px-8 py-4">
+                Get your first report free →
+            </button>
+            <button onclick="document.getElementById('proof').scrollIntoView({behavior:'smooth'})" class="px-8 py-4 border border-gray-700 rounded-xl font-bold hover:bg-gray-800 transition-all text-white text-base">
+                See real output
+            </button>
+        </div>
+        <div class="flex flex-wrap gap-3 justify-center">
+            <span class="platform-pill ps">📱 Play Store — bug reports, feature requests, sentiment</span>
+            <span class="platform-pill yt">🎬 YouTube — formats, viral patterns, comment signals</span>
+            <span class="platform-pill gm">📍 Google Maps — market gaps, competitor density, white space</span>
         </div>
     </header>
 
-    <section id="previews" class="max-w-6xl mx-auto px-8 py-16 border-t border-gray-800 scroll-mt-24">
+    <!-- SOCIAL PROOF BAR -->
+    <div class="max-w-4xl mx-auto px-6 md:px-8 border-t border-b border-gray-800">
+        <div class="proof-bar text-sm text-gray-500 font-semibold">
+            <span>📊 3 data sources</span>
+            <span class="proof-dot">·</span>
+            <span>⚡ Results in under 2 min</span>
+            <span class="proof-dot">·</span>
+            <span>🔌 Official platform APIs only</span>
+            <span class="proof-dot">·</span>
+            <span>🚫 No code required</span>
+        </div>
+    </div>
+
+    <!-- PROOF SECTION — Dashboard mockup -->
+    <section id="proof" class="max-w-5xl mx-auto px-6 md:px-8 py-16 border-t border-gray-800 scroll-mt-24">
+        <div class="text-center mb-12">
+            <h2 class="text-3xl md:text-4xl font-bold mb-4">Three data sources. One research session.</h2>
+            <p class="text-gray-500 text-lg">Real AI output across all three platforms — generated from public data in under 5 minutes.</p>
+        </div>
+
+        <!-- Browser mockup -->
+        <div class="app-mockup">
+            <!-- Browser chrome bar -->
+            <div class="mockup-browser-bar">
+                <div class="mockup-dot" style="background:#ff5f57;"></div>
+                <div class="mockup-dot" style="background:#febc2e;"></div>
+                <div class="mockup-dot" style="background:#28c840;"></div>
+                <div class="mockup-url-bar">blitzresearch.netlify.app · Dashboard · All Platforms · Overview</div>
+            </div>
+
+            <!-- App body -->
+            <div class="mockup-body">
+                <!-- Sidebar -->
+                <div class="mockup-sidebar">
+                    <div class="mockup-sidebar-item active">⚡ Dashboard</div>
+                    <div class="mockup-sidebar-header" style="margin-top:8px;">YouTube</div>
+                    <div class="mockup-sidebar-item">📊 Trend Spotter</div>
+                    <div class="mockup-sidebar-item">🎬 Format Miner</div>
+                    <div class="mockup-sidebar-item">💬 Signal Miner</div>
+                    <div class="mockup-sidebar-item">🧬 Content DNA</div>
+                    <div class="mockup-sidebar-header" style="margin-top:8px;">Play Store</div>
+                    <div class="mockup-sidebar-item">🐞 Bug Hunter</div>
+                    <div class="mockup-sidebar-item">💓 Health Check</div>
+                    <div class="mockup-sidebar-item">📈 Before–After</div>
+                    <div class="mockup-sidebar-header" style="margin-top:8px;">Google Maps</div>
+                    <div class="mockup-sidebar-item">🗺️ Market Mapper</div>
+                </div>
+
+                <!-- Main content: Dashboard summaries -->
+                <div class="mockup-content" style="position:relative;overflow:hidden;">
+                    <!-- Report header -->
+                    <div class="report-meta">
+                        <div>
+                            <div class="report-meta-app">Platform Overview — 3 active reports</div>
+                            <div class="report-meta-sub">Jan 2, 2026 · All via official APIs</div>
+                        </div>
+                        <div class="report-badge">Powered by BlitzResearch</div>
+                    </div>
+
+                    <!-- Play Store card -->
+                    <div class="dash-card ps">
+                        <div class="dash-plat ps">📱 Play Store · Bug Hunter</div>
+                        <div class="dash-tool-name">INDmoney NRI Investment App</div>
+                        <div class="dash-chips">
+                            <span class="dash-chip critical">🔴 10 Critical</span>
+                            <span class="dash-chip high">🟡 12 High</span>
+                            <span class="dash-chip neutral">30 bugs total</span>
+                        </div>
+                        <div class="dash-finding">Top issue: Withdrawal delay · 5.1% of reviews · 33 user mentions</div>
+                    </div>
+
+                    <!-- YouTube card -->
+                    <div class="dash-card yt">
+                        <div class="dash-plat yt">🎬 YouTube · Format Miner</div>
+                        <div class="dash-tool-name">"Budget Phones under ₹15,000" · By Topic</div>
+                        <div class="dash-chips">
+                            <span class="dash-chip top">🔥 1.34M avg views</span>
+                            <span class="dash-chip win">⚡ 7.7× viral score</span>
+                            <span class="dash-chip neutral">5 formats found</span>
+                        </div>
+                        <div class="dash-finding">Top format: #Shorts / Short-form Listicle · 8 videos · ≤60 sec vertical</div>
+                    </div>
+
+                    <!-- Maps card -->
+                    <div class="dash-card gm">
+                        <div class="dash-plat gm">📍 Google Maps · Market Mapper</div>
+                        <div class="dash-tool-name">Cafés · Worli, Mumbai · 15km radius</div>
+                        <div class="dash-chips">
+                            <span class="dash-chip challenger">🟡 10 Challengers</span>
+                            <span class="dash-chip whitespace">🟢 2 White Space Zones</span>
+                            <span class="dash-chip neutral">60 analyzed</span>
+                        </div>
+                        <div class="dash-finding">No market leader detected · Zone W1: 0 cafés in a high-footfall area</div>
+                    </div>
+
+                    <!-- Fade overlay -->
+                    <div class="report-fade">
+                        <div class="report-more">↓ Full AI reports available for each platform</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <p class="text-center text-xs text-gray-600 mt-5 uppercase tracking-widest font-semibold">Actual AI output · Real public data · Play Store + YouTube + Google Maps</p>
+
+        <div class="text-center mt-6">
+            <button onclick="openModal('free-signup-modal')" class="text-blue-400 font-bold text-sm hover:underline transition-all">
+                → Run this on your app, channel, or market, free
+            </button>
+        </div>
+    </section>
+
+    <!-- HOW IT WORKS -->
+    <section id="how-it-works" class="max-w-4xl mx-auto px-6 md:px-8 py-20 border-t border-gray-800 scroll-mt-24">
         <div class="text-center mb-16">
-            <h2 class="text-4xl font-bold mb-4">See what BlitzResearch finds in minutes</h2>
-            <p class="text-xl text-gray-500">These are real outputs generated from public data.</p>
+            <h2 class="text-3xl md:text-4xl font-bold mb-4">Three steps. Under 2 minutes.</h2>
+            <p class="text-gray-500 text-lg">Works the same across all three platforms.</p>
         </div>
-        
-        <div class="preview-container">
-            <div class="preview-card">
-                <div class="card-bg">
-                    <h3 class="font-bold text-2xl mb-2 text-blue-400">App Bug Hunter: INDMoney</h3>
-                    <p class="text-sm text-gray-500 mb-6">30 critical issues found in recent reviews</p>
-                    <div class="report-preview space-y-3">
-                        <p>• App crashes during transactions</p>
-                        <p>• Fake rooted-device detection</p>
-                        <p>• Withdrawal delays</p>
-                    </div>
-                    <p class="mt-6 text-sm font-bold text-gray-400 uppercase tracking-widest">📊 Based on 747 negative reviews</p>
-                    <button onclick="scrollToPricing()" class="mt-auto pt-8 text-blue-400 font-bold text-base hover:underline text-left transition-all">→ Try this on your app</button>
+        <div class="space-y-8">
+            <div class="flex gap-6 items-start">
+                <div class="step-number text-white">1</div>
+                <div class="pt-2">
+                    <h3 class="text-xl font-bold text-white mb-2">Pick your platform and tool</h3>
+                    <p class="text-gray-400 leading-relaxed">Choose Play Store for app intelligence, YouTube for content strategy, or Google Maps for local market analysis. Then select the specific report type — Bug Hunter, Format Miner, Market Mapper, and more.</p>
                 </div>
             </div>
-
-            <div class="preview-card">
-                <div class="card-bg">
-                    <h3 class="font-bold text-2xl mb-2 text-purple-400">YouTube Format Miner</h3>
-                    <p class="text-sm text-gray-500 mb-6">Small creators beating big channels</p>
-                    <div class="report-preview space-y-3">
-                        <p>• Tutorial-based hauls</p>
-                        <p>• Transparent try-ons</p>
-                        <p>• Humor-led commentary</p>
-                    </div>
-                    <p class="mt-6 text-sm font-bold text-gray-400 uppercase tracking-widest">📊 Based on top viral videos</p>
-                    <button onclick="scrollToPricing()" class="mt-auto pt-8 text-purple-400 font-bold text-base hover:underline text-left transition-all">→ Analyze your niche</button>
+            <div class="flex gap-6 items-start">
+                <div class="step-number text-white">2</div>
+                <div class="pt-2">
+                    <h3 class="text-xl font-bold text-white mb-2">Paste a URL, topic, or location</h3>
+                    <p class="text-gray-400 leading-relaxed">Drop in an app URL, a YouTube topic or channel, or a business type and location. No API setup needed for Play Store or Maps. BlitzResearch handles everything from extraction to analysis.</p>
                 </div>
             </div>
-
-            <div class="preview-card">
-                <div class="card-bg">
-                    <h3 class="font-bold text-2xl mb-2 text-green-400">Market White Space</h3>
-                    <p class="text-sm text-gray-500 mb-6">No leader in Worli café market</p>
-                    <div class="report-preview space-y-3">
-                        <p>• 60 competitors analyzed</p>
-                        <p>• No dominant brand detected</p>
-                        <p>• High-density empty zones</p>
-                    </div>
-                    <p class="mt-6 text-sm font-bold text-gray-400 uppercase tracking-widest">📍 Based on local market density</p>
-                    <button onclick="scrollToPricing()" class="mt-auto pt-8 text-green-400 font-bold text-base hover:underline text-left transition-all">→ Run this on your topic</button>
+            <div class="flex gap-6 items-start">
+                <div class="step-number text-white">3</div>
+                <div class="pt-2">
+                    <h3 class="text-xl font-bold text-white mb-2">Get your ranked AI report</h3>
+                    <p class="text-gray-400 leading-relaxed">Bugs ranked by frequency. Formats ranked by avg views. Markets ranked by competitor density. Every report tells you exactly what to act on — not just what the data says.</p>
                 </div>
             </div>
         </div>
     </section>
 
-    <section class="max-w-6xl mx-auto px-8 py-20 border-t border-gray-800">
-        <h2 class="text-4xl font-bold text-center mb-16">What you can do in minutes</h2>
-        <div class="grid md:grid-cols-3 gap-8">
-            <div class="card-bg">
-                <div class="text-blue-500 text-4xl mb-6">📊</div>
-                <h4 class="text-2xl font-bold mb-4">Format Miner</h4>
-                <p class="text-gray-400 text-base mb-6">Find winning content formats in any niche.</p>
-                <ul class="text-gray-400 text-sm space-y-3">
-                    <li>• Top hooks and title patterns</li>
-                    <li>• Thumbnail and length benchmarks</li>
-                    <li>• Trending creator analysis</li>
+    <!-- TOOLS — 3 PLATFORMS -->
+    <section id="tools" class="max-w-5xl mx-auto px-6 md:px-8 py-20 border-t border-gray-800">
+        <div class="text-center mb-12">
+            <h2 class="text-3xl md:text-4xl font-bold mb-4">One platform. Three intelligence layers.</h2>
+            <p class="text-gray-500 text-lg">Each data source has purpose-built AI reports. Use one or all three.</p>
+        </div>
+        <div class="feature-grid">
+
+            <!-- Play Store -->
+            <div class="card-bg" style="border-color:rgba(34,197,94,0.2);">
+                <div class="text-4xl mb-4">📱</div>
+                <h4 class="text-xl font-bold mb-1 text-white">Play Store</h4>
+                <p class="text-green-400 text-sm font-semibold mb-6">For app teams, PMs, and founders.</p>
+                <ul class="tool-list flex-grow">
+                    <li><span>🐞</span> Bug Hunter <span style="margin-left:auto;font-size:10px;color:#6b7280;">ranked by frequency</span></li>
+                    <li><span>💓</span> Health Check <span style="margin-left:auto;font-size:10px;color:#6b7280;">star trend + sentiment</span></li>
+                    <li><span>📈</span> Before–After <span style="margin-left:auto;font-size:10px;color:#6b7280;">update impact analysis</span></li>
+                    <li><span>⚔️</span> App Comparator <span style="margin-left:auto;font-size:10px;color:#6b7280;">vs competitor</span></li>
                 </ul>
+                <button onclick="window.location.href='landingpage-playstore.html'" class="mt-6 w-full py-3 text-sm font-bold text-green-400 border border-green-500/30 rounded-xl hover:bg-green-900/10 transition-all">
+                    See Play Store tools →
+                </button>
             </div>
-            <div class="card-bg">
-                <div class="text-purple-500 text-4xl mb-6">🎯</div>
-                <h4 class="text-2xl font-bold mb-4">Signal Miner</h4>
-                <p class="text-gray-400 text-base mb-6">Mine what audiences really want from comments.</p>
-                <ul class="text-gray-400 text-sm space-y-3">
-                    <li>• Extract pain points and complaints</li>
-                    <li>• FAQ and sentiment clustering</li>
-                    <li>• Emerging trend detection</li>
+
+            <!-- YouTube -->
+            <div class="card-bg" style="border-color:rgba(239,68,68,0.2);">
+                <div class="text-4xl mb-4">🎬</div>
+                <h4 class="text-xl font-bold mb-1 text-white">YouTube</h4>
+                <p class="text-red-400 text-sm font-semibold mb-6">For creators, strategists, and agencies.</p>
+                <ul class="tool-list flex-grow">
+                    <li><span>📊</span> Trend Spotter <span style="margin-left:auto;font-size:10px;color:#6b7280;">what's rising now</span></li>
+                    <li><span>🎬</span> Format Miner <span style="margin-left:auto;font-size:10px;color:#6b7280;">winning blueprints</span></li>
+                    <li><span>💬</span> Signal Miner <span class="tool-badge">PRO+</span></li>
+                    <li><span>🧬</span> Content DNA <span style="margin-left:auto;font-size:10px;color:#6b7280;">channel breakdown</span></li>
                 </ul>
+                <button onclick="window.location.href='landingpage-youtube.html'" class="mt-6 w-full py-3 text-sm font-bold text-red-400 border border-red-500/30 rounded-xl hover:bg-red-900/10 transition-all">
+                    See YouTube tools →
+                </button>
             </div>
-            <div class="card-bg">
-                <div class="text-green-500 text-4xl mb-6">🐞</div>
-                <h4 class="text-2xl font-bold mb-4">Play Store Intelligence</h4>
-                <p class="text-gray-400 text-base mb-6">Fix bugs and track product impact.</p>
-                <ul class="text-gray-400 text-sm space-y-3">
-                    <li>• Crash and bug summaries</li>
-                    <li>• Ranked feature requests</li>
-                    <li>• Before-After update analysis</li>
+
+            <!-- Google Maps -->
+            <div class="card-bg" style="border-color:rgba(59,130,246,0.2);">
+                <div class="text-4xl mb-4">📍</div>
+                <h4 class="text-xl font-bold mb-1 text-white">Google Maps</h4>
+                <p class="text-blue-400 text-sm font-semibold mb-6">For entrepreneurs, franchises, and consultants.</p>
+                <ul class="tool-list flex-grow">
+                    <li><span>🗺️</span> Market Mapper <span style="margin-left:auto;font-size:10px;color:#6b7280;">power rankings</span></li>
+                    <li><span>🟢</span> White Space Zones <span style="margin-left:auto;font-size:10px;color:#6b7280;">gap detection</span></li>
+                    <li><span>📊</span> Concentration Score <span class="tool-badge">PRO+</span></li>
+                    <li><span>🎯</span> Entry Playbook <span style="margin-left:auto;font-size:10px;color:#6b7280;">strategic recs</span></li>
                 </ul>
+                <button onclick="window.location.href='landingpage-maps.html'" class="mt-6 w-full py-3 text-sm font-bold text-blue-400 border border-blue-500/30 rounded-xl hover:bg-blue-900/10 transition-all">
+                    See Google Maps tools →
+                </button>
             </div>
+
         </div>
     </section>
 
-    <section id="pricing" class="max-w-6xl mx-auto px-8 py-20 border-t border-gray-800 scroll-mt-24 text-center">
-        <h2 class="text-4xl font-bold mb-4">Simple credits. No subscriptions.</h2>
-        <p class="text-xl text-gray-400 mb-16">Buy credits once. Use them anytime.</p>
-        
-        <div class="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto items-stretch">
+    <!-- PRICING -->
+    <section id="pricing" class="max-w-5xl mx-auto px-6 md:px-8 py-20 border-t border-gray-800 scroll-mt-24">
+        <div class="text-center mb-12">
+            <h2 class="text-3xl md:text-4xl font-bold mb-4">Simple credits. No subscriptions.</h2>
+            <p class="text-gray-500 text-lg">Works across all three platforms. Buy once, use anytime.</p>
+        </div>
+
+        <div class="pricing-grid">
+            <!-- Free -->
             <div class="card-bg text-left border-gray-800">
-                <h4 class="text-xl font-bold mb-4 text-white">Free</h4>
-                <div class="text-4xl font-bold mb-6">$0</div>
-                <ul class="text-base text-gray-400 space-y-4 mb-10">
-                    <li>• Trial access</li>
-                    <li>• Raw data extractions</li>
-                    <li>• 1 full AI report</li>
+                <h4 class="text-xl font-bold mb-1 text-white">Free</h4>
+                <p class="text-gray-500 text-sm mb-6">Try the product, no card needed.</p>
+                <div class="text-4xl font-bold mb-8 text-white">$0</div>
+                <ul class="text-gray-400 text-sm space-y-4 mb-10 flex-grow">
+                    <li>✓ &nbsp;Free credits on signup</li>
+                    <li>✓ &nbsp;1 full AI report to start</li>
+                    <li>✓ &nbsp;All three platforms accessible</li>
+                    <li>✓ &nbsp;Raw data extractions always free</li>
                 </ul>
-                <button onclick="openModal('free-signup-modal')" class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white">Start Exploring</button>
+                <button onclick="openModal('free-signup-modal')" class="mt-auto w-full py-4 border border-gray-700 rounded-xl font-bold hover:bg-gray-800 text-white transition-all" style="min-height:52px;">
+                    Start Free
+                </button>
             </div>
-            
-            <div class="card-bg border-blue-500/50 bg-gray-900/50 text-left scale-105 shadow-2xl shadow-blue-500/10">
-                <h4 class="text-xl font-bold mb-2 text-white">Starter</h4>
-                <div class="text-4xl font-bold mb-4">$19</div>
-                <div class="bg-blue-600/20 text-blue-400 text-sm font-bold py-2 rounded text-center mb-8 uppercase tracking-widest">100 credits included</div>
-                <ul class="text-base text-gray-400 space-y-4 mb-10">
-                    <li>• All analysis tools</li>
-                    <li>• ~5-10 Full reports</li>
-                    <li>• No scheduling</li>
+
+            <!-- Starter -->
+            <div class="card-bg text-left" style="border-color:rgba(59,130,246,.5);background:linear-gradient(to bottom,#161b22,#1a1f2b);">
+                <div class="text-xs font-bold uppercase tracking-widest text-blue-400 mb-4">Most Popular</div>
+                <h4 class="text-xl font-bold mb-1 text-white">Starter</h4>
+                <p class="text-gray-500 text-sm mb-4">For solo founders and individuals.</p>
+                <div class="text-4xl font-bold mb-1 text-white">$19</div>
+                <p class="text-gray-500 text-sm mb-8">Valid for 3 months · No auto-renewal</p>
+                <ul class="text-gray-400 text-sm space-y-4 mb-10 flex-grow">
+                    <li>✓ &nbsp;~6–10 full AI reports</li>
+                    <li>✓ &nbsp;All 3 platforms</li>
+                    <li>✓ &nbsp;All tools (excluding PRO+ tier)</li>
+                    <li>✓ &nbsp;No auto-renewal</li>
                 </ul>
-                <button onclick="openPaymentEmailModal('starter')" class="mt-auto w-full btn-primary py-4">Get Starter Pack</button>
+                <button onclick="openPaymentEmailModal('starter')" class="mt-auto w-full btn-primary py-4" style="min-height:52px;">
+                    Get Starter Pack
+                </button>
             </div>
-            
-            <div class="card-bg border-purple-500/50 bg-gray-900/50 text-left card-pro">
-                <h4 class="text-xl font-bold mb-2 text-white">Pro</h4>
-                <div class="text-4xl font-bold mb-4">$39</div>
-                <div class="bg-purple-600/20 text-purple-400 text-sm font-bold py-2 rounded text-center mb-8 uppercase tracking-widest">200 credits included</div>
-                <ul class="text-base text-gray-400 space-y-4 mb-10">
-                    <li>• Automated scheduling</li>
-                    <li>• All analysis tools</li>
-                    <li>• ~20-30 Full reports</li>
+
+            <!-- Pro -->
+            <div class="card-bg text-left" style="border-color:rgba(168,85,247,.5);">
+                <h4 class="text-xl font-bold mb-1 text-white">Pro</h4>
+                <p class="text-gray-500 text-sm mb-4">For power users and teams.</p>
+                <div class="text-4xl font-bold mb-8 text-white">$39</div>
+                <ul class="text-gray-400 text-sm space-y-4 mb-10 flex-grow">
+                    <li>✓ &nbsp;~20–30 full AI reports</li>
+                    <li>✓ &nbsp;All tools including Signal Miner</li>
+                    <li>✓ &nbsp;Automated scheduling</li>
+                    <li>✓ &nbsp;YouTube API key support</li>
                 </ul>
-                <button onclick="openPaymentEmailModal('pro')" class="mt-auto w-full py-4 border border-gray-700 rounded-lg font-bold hover:bg-gray-800 text-white transition-all">Get Pro Pack</button>
+                <button onclick="openPaymentEmailModal('pro')" class="mt-auto w-full py-4 border border-purple-500/50 rounded-xl font-bold hover:bg-purple-900/20 text-white transition-all" style="min-height:52px;">
+                    Get Pro Pack
+                </button>
             </div>
         </div>
-        <p class="text-sm text-gray-600 mt-16 font-medium uppercase tracking-widest">Powered by Official platform APIs · GSTIN: 36ACKFA9307N1ZW · Legal Name: AUMERA SRIVEDA LLP</p>
+
     </section>
 
+    <!-- FAQ -->
+    <section id="faq" class="max-w-3xl mx-auto px-6 md:px-8 py-20 border-t border-gray-800">
+        <div class="text-center mb-12">
+            <h2 class="text-3xl md:text-4xl font-bold mb-4">Common questions</h2>
+        </div>
+        <div>
+            <details>
+                <summary class="text-base font-semibold text-white py-1 pr-8">Which platforms do you support?</summary>
+                <p class="text-gray-400 text-sm leading-relaxed pt-4">BlitzResearch supports three platforms: Google Play Store (app reviews), YouTube (videos and comments), and Google Maps (business listings and location data). Each has its own set of AI report tools — you can use any or all of them under one account.</p>
+            </details>
+
+            <details>
+                <summary class="text-base font-semibold text-white py-1 pr-8">What's the difference between raw extractions and AI reports?</summary>
+                <p class="text-gray-400 text-sm leading-relaxed pt-4">Raw extractions pull the data and give you a CSV — always free, no credits needed. AI reports take that same data and run it through our models to rank, cluster, and summarise the findings into an actionable brief. Only the AI reports cost credits.</p>
+            </details>
+
+            <details>
+                <summary class="text-base font-semibold text-white py-1 pr-8">How many reports do I get?</summary>
+                <p class="text-gray-400 text-sm leading-relaxed pt-4">Reports cost between 10 and 30 credits depending on report type and data volume. The Free tier gives you enough credits to run 1 full report. Starter ($19) covers roughly 6–10 reports. Pro ($39) covers 20–30. Credits don't expire on Pro; the Starter pack is valid for 3 months.</p>
+            </details>
+
+            <details>
+                <summary class="text-base font-semibold text-white py-1 pr-8">Do I need any technical skills or API keys?</summary>
+                <p class="text-gray-400 text-sm leading-relaxed pt-4">No technical skills needed. Play Store and Maps work with just a URL or location — no API keys required. For YouTube tools you'll need a free YouTube Data API key from Google Cloud Console (about 5 minutes to set up — we walk you through it in onboarding).</p>
+            </details>
+
+            <details>
+                <summary class="text-base font-semibold text-white py-1 pr-8">Is this legal? Are you scraping?</summary>
+                <p class="text-gray-400 text-sm leading-relaxed pt-4">We use official, rate-limited APIs from Google — the same APIs any developer is authorised to use. We do not scrape, crawl, or bypass any platform's terms of service. All data is publicly available information accessed through authorised channels.</p>
+            </details>
+
+            <details>
+                <summary class="text-base font-semibold text-white py-1 pr-8">Can I analyse a competitor's app, channel, or location?</summary>
+                <p class="text-gray-400 text-sm leading-relaxed pt-4">Yes. Any public Play Store app, YouTube channel or topic, or Google Maps location is fair game. Many users run BlitzResearch specifically to reverse-engineer what their competitors are doing right — and wrong.</p>
+            </details>
+
+            <details>
+                <summary class="text-base font-semibold text-white py-1 pr-8">What happens when I run out of credits?</summary>
+                <p class="text-gray-400 text-sm leading-relaxed pt-4">You can buy more credits anytime — they don't expire on Pro. On Starter, the pack is valid for 3 months. Raw data extractions and CSV downloads remain free regardless of your credit balance.</p>
+            </details>
+        </div>
+    </section>
+
+    <!-- FINAL CTA -->
+    <section class="max-w-3xl mx-auto px-6 md:px-8 py-24 text-center border-t border-gray-800 pb-32 md:pb-24">
+        <h2 class="text-3xl md:text-4xl font-bold mb-4 text-white">Your first report is free.</h2>
+        <p class="text-gray-400 text-lg mb-10 leading-relaxed">
+            No card. No setup call. Pick a platform, drop in a topic,<br class="hidden md:inline">
+            and see what the data actually says.
+        </p>
+        <button onclick="openModal('free-signup-modal')" class="btn-primary text-lg px-10 py-5">
+            Get your first report free →
+        </button>
+        <p class="text-xs text-gray-600 mt-6 uppercase tracking-widest">No credit card required · Results in under 2 minutes</p>
+    </section>
+
+    <!-- FOOTER -->
     <footer class="py-16 border-t border-gray-800 text-center bg-gray-950">
-        <div class="max-w-6xl mx-auto px-8">
+        <div class="max-w-6xl mx-auto px-6 md:px-8">
             <p class="text-2xl font-bold text-white uppercase tracking-tighter mb-4">BlitzResearch</p>
-            
             <div class="flex flex-wrap justify-center gap-6 mb-8 text-xs font-bold uppercase tracking-widest text-gray-400">
                 <button onclick="openModal('terms-modal')" class="hover:text-blue-500 transition-colors">Terms & Conditions</button>
                 <button onclick="openModal('refund-modal')" class="hover:text-blue-500 transition-colors">Refund Policy</button>
                 <button onclick="openModal('contact-modal')" class="hover:text-blue-500 transition-colors">Contact Us</button>
             </div>
-
             <p class="text-[10px] text-gray-600 uppercase tracking-widest">© 2026 BlitzResearch · A product of Aum AI Ventures</p>
         </div>
     </footer>
 
+    <!-- MOBILE STICKY CTA BAR -->
+    <div id="mobile-sticky-cta">
+        <button onclick="openModal('free-signup-modal')" class="btn-primary w-full py-4 text-base font-bold text-center">
+            Get your first report free →
+        </button>
+        <p class="text-[10px] text-gray-600 text-center mt-2 uppercase tracking-widest">No card required</p>
+    </div>
+
+    <!-- ===================== MODALS ===================== -->
+
+    <!-- Free Signup Modal -->
     <div id="free-signup-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
             <div class="bg-gray-900 border border-gray-800 max-w-md w-full rounded-2xl p-8 shadow-2xl relative">
                 <button onclick="closeModal('free-signup-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
                 <h2 class="text-2xl font-bold mb-3 text-white text-center">Start with the FREE tier</h2>
                 <p class="text-sm text-gray-400 mb-6 text-center">
-                    Enter your email to get instant FREE access. We’ll email you your access token and a summary of what the Free tier includes.
+                    Enter your email to get instant FREE access. We'll email you your access token and a summary of what the Free tier includes.
                 </p>
                 <div class="space-y-3">
                     <label for="free-email-input" class="block text-xs font-semibold tracking-widest text-gray-400 uppercase">Work email</label>
@@ -244,40 +645,23 @@
                     />
                     <p id="free-email-error" class="text-xs text-red-400 mt-1 hidden"></p>
                     <p id="free-email-success" class="text-xs text-green-400 mt-1 hidden"></p>
-                    <button
-                        id="free-resend-button"
-                        onclick="handleFreeResend()"
-                        class="w-full mt-2 py-2 border border-gray-700 rounded-lg font-semibold text-xs text-white hover:bg-gray-800 transition-all hidden"
-                    >
-                        Resend token
-                    </button>
+                    <button id="free-resend-button" onclick="handleFreeResend()" class="w-full mt-2 py-2 border border-gray-700 rounded-lg font-semibold text-xs text-white hover:bg-gray-800 transition-all hidden">Resend token</button>
                     <p id="free-resend-status" class="text-xs text-gray-400 mt-1 hidden"></p>
-                    <button
-                        id="free-email-submit"
-                        onclick="handleFreeSignup()"
-                        class="w-full mt-4 btn-primary justify-center flex items-center"
-                    >
-                        Get Started
-                    </button>
-                    <p class="text-[10px] text-gray-600 mt-3 text-center">
-                        No card required. By continuing, you agree to receive onboarding emails about using your Free tier.
-                    </p>
+                    <button id="free-email-submit" onclick="handleFreeSignup()" class="w-full mt-4 btn-primary justify-center flex items-center">Get Started</button>
+                    <p class="text-[10px] text-gray-600 mt-3 text-center">No card required. By continuing, you agree to receive onboarding emails about using your Free tier.</p>
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- Payment Email Modal -->
     <div id="payment-email-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
             <div class="bg-gray-900 border border-gray-800 max-w-md w-full rounded-2xl p-8 shadow-2xl relative">
                 <button onclick="closeModal('payment-email-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
                 <h2 class="text-2xl font-bold mb-3 text-white text-center">Enter your email to continue</h2>
-                <p class="text-sm text-gray-400 mb-2 text-center">
-                    We’ll send your receipt, access token, and login link to this email.
-                </p>
-                <p class="text-xs text-gray-500 mb-4 text-center uppercase tracking-widest">
-                    You’re choosing: <span id="payment-plan-label" class="text-blue-400 font-semibold normal-case"></span>
-                </p>
+                <p class="text-sm text-gray-400 mb-2 text-center">We'll send your receipt, access token, and login link to this email.</p>
+                <p class="text-xs text-gray-500 mb-4 text-center uppercase tracking-widest">You're choosing: <span id="payment-plan-label" class="text-blue-400 font-semibold normal-case"></span></p>
                 <div class="space-y-3">
                     <label for="payment-email-input" class="block text-xs font-semibold tracking-widest text-gray-400 uppercase">Account email</label>
                     <input
@@ -288,51 +672,35 @@
                         onkeydown="if (event.key === 'Enter') { event.preventDefault(); handlePaymentEmailSubmit(); }"
                     />
                     <p id="payment-email-error" class="text-xs text-red-400 mt-1 hidden"></p>
-                    <button
-                        id="payment-email-submit"
-                        onclick="handlePaymentEmailSubmit()"
-                        class="w-full mt-4 btn-primary justify-center flex items-center"
-                    >
-                        Continue to payment
-                    </button>
-                    <p class="text-[10px] text-gray-600 mt-3 text-center">
-                        We only use this to create your account, send tokens, and email receipts.
-                    </p>
+                    <button id="payment-email-submit" onclick="handlePaymentEmailSubmit()" class="w-full mt-4 btn-primary justify-center flex items-center">Continue to payment</button>
+                    <p class="text-[10px] text-gray-600 mt-3 text-center">We only use this to create your account, send tokens, and email receipts.</p>
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- Payment Success Modal -->
     <div id="payment-success-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
             <div class="bg-gray-900 border border-gray-800 max-w-md w-full rounded-2xl p-8 shadow-2xl relative text-center">
                 <button onclick="closeModal('payment-success-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
                 <h2 class="text-2xl font-bold mb-3 text-white">Payment successful</h2>
-                <p class="text-sm text-gray-300 mb-3">
-                    Congrats! Your purchase is complete.
-                </p>
-                <p class="text-sm text-gray-400 mb-4">
-                    We’ve emailed your access token and login link to
-                    <span id="payment-success-email" class="font-semibold text-blue-400"></span>.
-                </p>
+                <p class="text-sm text-gray-300 mb-3">Congrats! Your purchase is complete.</p>
+                <p class="text-sm text-gray-400 mb-4">We've emailed your access token and login link to <span id="payment-success-email" class="font-semibold text-blue-400"></span>.</p>
                 <p id="payment-success-plan" class="text-xs text-gray-500 mb-6 uppercase tracking-widest"></p>
-                <button
-                    onclick="closeModal('payment-success-modal')"
-                    class="w-full py-3 border border-gray-700 rounded-lg font-semibold text-sm text-white hover:bg-gray-800 transition-all"
-                >
-                    Close
-                </button>
+                <button onclick="closeModal('payment-success-modal')" class="w-full py-3 border border-gray-700 rounded-lg font-semibold text-sm text-white hover:bg-gray-800 transition-all">Close</button>
             </div>
         </div>
     </div>
 
+    <!-- Terms Modal -->
     <div id="terms-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
             <div class="bg-gray-900 border border-gray-800 max-w-3xl w-full rounded-2xl p-8 shadow-2xl relative">
                 <button onclick="closeModal('terms-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-white text-2xl">&times;</button>
                 <h2 class="text-2xl font-bold mb-6 text-white">Terms & Conditions</h2>
                 <div class="text-gray-400 text-sm leading-relaxed space-y-4 max-h-[60vh] overflow-y-auto pr-4 custom-scrollbar text-left">
-                    <p>By accessing this webpage, you are agreeing to be bound by these Terms and Conditions (&ldquo;Terms&quot;) in a legally binding agreement between us (&ldquo;Merchant&rdquo; or &ldquo;us&rdquo; or &ldquo;we&rdquo; or &ldquo;our&rdquo;) and the User (&ldquo;you&rdquo; or &ldquo;your&rdquo;).</p>
+                    <p>By accessing this webpage, you are agreeing to be bound by these Terms and Conditions (&ldquo;Terms&rdquo;) in a legally binding agreement between us (&ldquo;Merchant&rdquo; or &ldquo;us&rdquo; or &ldquo;we&rdquo; or &ldquo;our&rdquo;) and the User (&ldquo;you&rdquo; or &ldquo;your&rdquo;).</p>
                     <p><strong>ELIGIBILITY:</strong> You hereby represent and warrant that you have the right, power, and authority to agree to the Terms, to become a party to a legally binding agreement and to perform your obligations here under.</p>
                     <p><strong>PROHIBITED ACTIONS:</strong> Systematically retrieve data or other content from the Platform to create or compile, directly or indirectly, a collection, compilation, database, or directory without written permission from us is strictly prohibited.</p>
                     <p><strong>GOVERNING LAWS:</strong> These terms of use, their subject matter and their formation, are governed by the laws of India. You and we both agree that the courts of India will have exclusive jurisdiction over any dispute.</p>
@@ -341,6 +709,7 @@
         </div>
     </div>
 
+    <!-- Refund Modal -->
     <div id="refund-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
             <div class="bg-gray-900 border border-gray-800 max-w-2xl w-full rounded-2xl p-8 shadow-2xl relative">
@@ -355,6 +724,7 @@
         </div>
     </div>
 
+    <!-- Contact Modal -->
     <div id="contact-modal" class="fixed inset-0 z-[100] hidden bg-black/90 backdrop-blur-sm overflow-y-auto">
         <div class="min-h-screen flex items-center justify-center p-4">
             <div class="bg-gray-900 border border-gray-800 max-w-md w-full rounded-2xl p-8 shadow-2xl relative">
@@ -365,112 +735,101 @@
                     <a href="mailto:blitzresearch.help@gmail.com" class="block text-xl font-bold text-blue-500 hover:text-blue-400 transition-colors">blitzresearch.help@gmail.com</a>
                     <div class="pt-6 border-t border-gray-800">
                         <p class="text-xs text-gray-600">Legal Name: AUMERA SRIVEDA LLP</p>
-                        <p class="text-xs text-gray-600">GSTIN: 36ACKFA9307N1ZW</p>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- ===================== SCRIPT ===================== -->
     <script>
         const PAYMENT_API_BASE = 'https://blitz-research-hosting.replit.app';
         const FREE_SIGNUP_ENDPOINT = `${PAYMENT_API_BASE}/signup-free`;
         const RESEND_TOKEN_ENDPOINT = `${PAYMENT_API_BASE}/resend-token`;
-        const PLAN_LABELS = {
-            starter: 'Starter Pack',
-            pro: 'Pro Pack'
-        };
+        const PLAN_LABELS = { starter: 'Starter Pack', pro: 'Pro Pack' };
         let currentPlanId = null;
 
-        function scrollToPricing() {
-            document.getElementById('pricing').scrollIntoView({ behavior: 'smooth' });
+        const stickyCta = document.getElementById('mobile-sticky-cta');
+        function handleStickyCtaScroll() {
+            if (window.innerWidth >= 768) return;
+            stickyCta.style.display = window.scrollY > 500 ? 'block' : 'none';
+        }
+        window.addEventListener('scroll', handleStickyCtaScroll, { passive: true });
+
+        function scrollToPricing() { document.getElementById('pricing').scrollIntoView({ behavior: 'smooth' }); }
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); document.body.style.overflow = 'auto'; }
+
+        function openPaymentEmailModal(planId) {
+            currentPlanId = planId;
+            const label = document.getElementById('payment-plan-label');
+            if (label) label.textContent = PLAN_LABELS[planId] || planId;
+            const errEl = document.getElementById('payment-email-error');
+            if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+            const input = document.getElementById('payment-email-input');
+            if (input) input.value = '';
+            openModal('payment-email-modal');
         }
 
-        function openModal(id) {
-            document.getElementById(id).classList.remove('hidden');
-            document.body.style.overflow = 'hidden';
-        }
-
-        function closeModal(id) {
-            document.getElementById(id).classList.add('hidden');
-            document.body.style.overflow = 'auto';
+        function showPaymentSuccessModal(email, planLabel) {
+            const emailEl = document.getElementById('payment-success-email');
+            const planEl = document.getElementById('payment-success-plan');
+            if (emailEl) emailEl.textContent = email;
+            if (planEl) planEl.textContent = planLabel;
+            closeModal('payment-email-modal');
+            openModal('payment-success-modal');
         }
 
         async function startCheckout(planId, email) {
             try {
-                if (!window.Razorpay) {
-                    alert('Payment SDK failed to load. Please refresh and try again.');
-                    return;
-                }
-
+                if (!window.Razorpay) { alert('Payment SDK failed to load. Please refresh and try again.'); return; }
                 if (!email) return;
-
-                const backendPlan = planId;
-
                 const orderRes = await fetch(`${PAYMENT_API_BASE}/create-order`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ planId: backendPlan, email }),
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ planId, email }),
                 });
                 const order = await orderRes.json();
-
-                if (!orderRes.ok || order.error_code) {
-                    alert(order.message || 'Failed to create payment order. Please try again.');
-                    return;
-                }
-
+                if (!orderRes.ok || order.error_code) { alert(order.message || 'Failed to create payment order. Please try again.'); return; }
                 const options = {
-                    key: order.keyId,
-                    amount: order.amount,
-                    currency: order.currency,
-                    name: 'BlitzResearch',
-                    description: PLAN_LABELS[planId] || `${backendPlan} Plan`,
-                    order_id: order.orderId,
-                    prefill: { email: order.email },
+                    key: order.keyId, amount: order.amount, currency: order.currency,
+                    name: 'BlitzResearch', description: PLAN_LABELS[planId] || `${planId} Plan`,
+                    order_id: order.orderId, prefill: { email: order.email },
                     handler: async function (response) {
                         try {
                             const verifyRes = await fetch(`${PAYMENT_API_BASE}/verify-payment`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    email: order.email,
-                                    planId: backendPlan,
-                                    razorpay_order_id: response.razorpay_order_id,
-                                    razorpay_payment_id: response.razorpay_payment_id,
-                                    razorpay_signature: response.razorpay_signature
-                                })
+                                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ email: order.email, planId, razorpay_order_id: response.razorpay_order_id, razorpay_payment_id: response.razorpay_payment_id, razorpay_signature: response.razorpay_signature })
                             });
                             const result = await verifyRes.json();
                             if (verifyRes.ok && result && result.success && result.access_token) {
-                                try {
-                                    localStorage.setItem('blitzresearch_access_token', result.access_token);
-                                } catch (e) {
-                                    // ignore storage errors
-                                }
-                                showPaymentSuccessModal(order.email, PLAN_LABELS[planId] || backendPlan);
+                                try { localStorage.setItem('blitzresearch_access_token', result.access_token); } catch (e) {}
+                                showPaymentSuccessModal(order.email, PLAN_LABELS[planId] || planId);
                                 window.location.href = '/';
-                            } else {
-                                alert((result && result.message) || 'Payment verification failed. Contact support.');
-                            }
-                        } catch (err) {
-                            alert('Payment verification failed due to a network error. Please contact support.');
-                        }
+                            } else { alert((result && result.message) || 'Payment verification failed. Contact support.'); }
+                        } catch (err) { alert('Payment verification failed due to a network error. Please contact support.'); }
                     },
-                    modal: {
-                        ondismiss: function () {
-                            // User closed modal intentionally; no action needed.
-                        }
-                    }
+                    modal: { ondismiss: function () {} }
                 };
-
                 const rzp = new Razorpay(options);
-                rzp.on('payment.failed', function () {
-                    alert('Payment failed. Please try again.');
-                });
+                rzp.on('payment.failed', function () { alert('Payment failed. Please try again.'); });
                 rzp.open();
-            } catch (err) {
-                alert('Unable to start checkout right now. Please try again in a moment.');
-            }
+            } catch (err) { alert('Unable to start checkout right now. Please try again in a moment.'); }
+        }
+
+        async function handlePaymentEmailSubmit() {
+            const input = document.getElementById('payment-email-input');
+            const errorEl = document.getElementById('payment-email-error');
+            const submitBtn = document.getElementById('payment-email-submit');
+            if (!input || !errorEl || !submitBtn) return;
+            const rawEmail = (input.value || '').trim().toLowerCase();
+            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
+            if (!valid) { errorEl.textContent = 'Please enter a valid email address.'; errorEl.classList.remove('hidden'); return; }
+            errorEl.classList.add('hidden');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Starting checkout…';
+            await startCheckout(currentPlanId, rawEmail);
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Continue to payment';
         }
 
         async function handleFreeSignup() {
@@ -480,71 +839,35 @@
             const submitBtn = document.getElementById('free-email-submit');
             const resendBtn = document.getElementById('free-resend-button');
             const resendStatusEl = document.getElementById('free-resend-status');
-
             if (!input || !errorEl || !successEl || !submitBtn) return;
-
             const rawEmail = (input.value || '').trim().toLowerCase();
             const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
-
+            if (!valid) { errorEl.textContent = 'Please enter a valid email address.'; errorEl.classList.remove('hidden'); return; }
             errorEl.classList.add('hidden');
-            successEl.classList.add('hidden');
-            errorEl.textContent = '';
-            successEl.textContent = '';
-            if (resendBtn) {
-                resendBtn.classList.add('hidden');
-            }
-            if (resendStatusEl) {
-                resendStatusEl.textContent = '';
-                resendStatusEl.classList.add('hidden');
-            }
-
-            if (!rawEmail || !valid) {
-                errorEl.textContent = 'Please enter a valid email address.';
-                errorEl.classList.remove('hidden');
-                return;
-            }
-
             submitBtn.disabled = true;
-            submitBtn.textContent = 'Sending...';
-
+            submitBtn.textContent = 'Sending…';
             try {
                 const res = await fetch(FREE_SIGNUP_ENDPOINT, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: rawEmail })
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: rawEmail }),
                 });
-
-                const data = await res.json().catch(() => ({}));
-
-                if (res.status === 409 && data && data.error_code === 'ALREADY_REGISTERED') {
-                    const msg = data.message || "You're already signed up with this email.";
-                    errorEl.textContent = msg;
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    successEl.textContent = data.message || 'Check your email for your access token!';
+                    successEl.classList.remove('hidden');
+                    submitBtn.classList.add('hidden');
+                    if (resendBtn) resendBtn.classList.remove('hidden');
+                    input.value = rawEmail;
+                    input.disabled = true;
+                } else {
+                    errorEl.textContent = data.message || 'Something went wrong. Please try again.';
                     errorEl.classList.remove('hidden');
-                    if (resendBtn) {
-                        resendBtn.classList.remove('hidden');
-                    }
-                    if (resendStatusEl) {
-                        resendStatusEl.textContent = '';
-                        resendStatusEl.classList.add('hidden');
-                    }
-                    return;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Get Started';
                 }
-
-                if (!res.ok || data.success === false) {
-                    const msg = data.message || 'Unable to start your Free tier right now. Please try again.';
-                    errorEl.textContent = msg;
-                    errorEl.classList.remove('hidden');
-                    return;
-                }
-
-                const successMsg = data.message || 'Check your email for your access token';
-                successEl.textContent = successMsg;
-                successEl.classList.remove('hidden');
-                localStorage.setItem('blitzresearch_email', rawEmail);
-            } catch (e) {
-                errorEl.textContent = 'Network error while signing you up. Please try again in a moment.';
+            } catch (err) {
+                errorEl.textContent = 'Network error. Please check your connection and try again.';
                 errorEl.classList.remove('hidden');
-            } finally {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Get Started';
             }
@@ -552,148 +875,26 @@
 
         async function handleFreeResend() {
             const input = document.getElementById('free-email-input');
-            const errorEl = document.getElementById('free-email-error');
-            const statusEl = document.getElementById('free-resend-status');
+            const resendStatusEl = document.getElementById('free-resend-status');
             const resendBtn = document.getElementById('free-resend-button');
-
-            if (!input || !errorEl || !statusEl || !resendBtn) return;
-
+            if (!input) return;
             const rawEmail = (input.value || '').trim().toLowerCase();
-            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
-
-            errorEl.classList.add('hidden');
-            errorEl.textContent = '';
-            statusEl.classList.add('hidden');
-            statusEl.textContent = '';
-
-            if (!rawEmail || !valid) {
-                errorEl.textContent = 'Please enter a valid email address.';
-                errorEl.classList.remove('hidden');
-                return;
-            }
-
-            resendBtn.disabled = true;
-            resendBtn.textContent = 'Resending...';
-
+            if (!rawEmail) return;
+            if (resendBtn) { resendBtn.disabled = true; resendBtn.textContent = 'Resending…'; }
             try {
                 const res = await fetch(RESEND_TOKEN_ENDPOINT, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: rawEmail })
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: rawEmail }),
                 });
-                const data = await res.json().catch(() => ({}));
-
-                if (res.status === 429 && data && data.error_code === 'RATE_LIMITED') {
-                    statusEl.textContent = data.message || 'Please wait a bit before requesting again.';
-                } else if (res.ok) {
-                    statusEl.textContent = 'Check your inbox and spam folder.';
-                } else {
-                    errorEl.textContent = data.message || 'Unable to resend token right now. Please try again.';
-                    errorEl.classList.remove('hidden');
-                    resendBtn.disabled = false;
-                    resendBtn.textContent = 'Resend token';
-                    return;
+                const data = await res.json();
+                if (resendStatusEl) {
+                    resendStatusEl.textContent = (res.ok && data.success) ? 'Token resent! Check your inbox.' : (data.message || 'Could not resend. Please contact support.');
+                    resendStatusEl.classList.remove('hidden');
                 }
-
-                statusEl.classList.remove('hidden');
-            } catch (e) {
-                errorEl.textContent = 'Network error while resending token. Please try again in a moment.';
-                errorEl.classList.remove('hidden');
-            } finally {
-                resendBtn.disabled = false;
-                resendBtn.textContent = 'Resend token';
+            } catch (err) {
+                if (resendStatusEl) { resendStatusEl.textContent = 'Network error. Try again.'; resendStatusEl.classList.remove('hidden'); }
             }
-        }
-
-        function openPaymentEmailModal(planId) {
-            currentPlanId = planId;
-            const labelEl = document.getElementById('payment-plan-label');
-            const input = document.getElementById('payment-email-input');
-            const errorEl = document.getElementById('payment-email-error');
-            const stored = localStorage.getItem('blitzresearch_email') || '';
-
-            if (labelEl) {
-                labelEl.textContent = PLAN_LABELS[planId] || planId;
-            }
-            if (errorEl) {
-                errorEl.textContent = '';
-                errorEl.classList.add('hidden');
-            }
-            if (input) {
-                input.value = stored;
-                setTimeout(() => input.focus(), 0);
-            }
-
-            openModal('payment-email-modal');
-        }
-
-        async function handlePaymentEmailSubmit() {
-            const input = document.getElementById('payment-email-input');
-            const errorEl = document.getElementById('payment-email-error');
-            const submitBtn = document.getElementById('payment-email-submit');
-
-            if (!input || !errorEl || !submitBtn) return;
-
-            const rawEmail = (input.value || '').trim().toLowerCase();
-            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
-
-            errorEl.classList.add('hidden');
-            errorEl.textContent = '';
-
-            if (!rawEmail || !valid) {
-                errorEl.textContent = 'Please enter a valid email address.';
-                errorEl.classList.remove('hidden');
-                return;
-            }
-
-            submitBtn.disabled = true;
-            submitBtn.textContent = 'Continuing...';
-
-            localStorage.setItem('blitzresearch_email', rawEmail);
-            closeModal('payment-email-modal');
-
-            try {
-                await startCheckout(currentPlanId, rawEmail);
-            } finally {
-                submitBtn.disabled = false;
-                submitBtn.textContent = 'Continue to payment';
-            }
-        }
-
-        function showPaymentSuccessModal(email, planLabel) {
-            const emailEl = document.getElementById('payment-success-email');
-            const planEl = document.getElementById('payment-success-plan');
-
-            if (emailEl) {
-                emailEl.textContent = email || '';
-            }
-            if (planEl) {
-                planEl.textContent = planLabel ? `Plan: ${planLabel}` : '';
-            }
-
-            openModal('payment-success-modal');
-        }
-
-        // URL Fragment Handler for Payment Gateways
-        function checkUrlHash() {
-            const hash = window.location.hash;
-            if (hash) {
-                const modalId = hash.substring(1);
-                if (document.getElementById(modalId)) {
-                    openModal(modalId);
-                }
-            }
-        }
-
-        window.addEventListener('load', checkUrlHash);
-        window.addEventListener('hashchange', checkUrlHash);
-
-        // Click outside to close
-        window.onclick = function(event) {
-            if (event.target.classList.contains('fixed')) {
-                event.target.classList.add('hidden');
-                document.body.style.overflow = 'auto';
-            }
+            if (resendBtn) { resendBtn.disabled = false; resendBtn.textContent = 'Resend token'; }
         }
     </script>
 </body>
