@@ -1006,6 +1006,37 @@
             }
         }
 
+                let resendCountdown = null;
+        let resendAttemptsLeft = 3;
+
+        function startResendCountdown() {
+            const resendBtn = document.getElementById('free-resend-button');
+            if (!resendBtn) return;
+            resendBtn.classList.remove('hidden');
+            resendBtn.disabled = true;
+            let secs = 180;
+            if (resendCountdown) clearInterval(resendCountdown);
+            const tick = () => {
+                const m = Math.floor(secs / 60);
+                const s = secs % 60;
+                resendBtn.textContent = `Resend in ${m}:${String(s).padStart(2, '0')}`;
+                if (secs <= 0) {
+                    clearInterval(resendCountdown);
+                    resendCountdown = null;
+                    if (resendAttemptsLeft > 0) {
+                        resendBtn.disabled = false;
+                        resendBtn.textContent = `Resend token (${resendAttemptsLeft} left)`;
+                    } else {
+                        resendBtn.textContent = 'No more resends — contact support';
+                    }
+                    return;
+                }
+                secs--;
+            };
+            tick();
+            resendCountdown = setInterval(tick, 1000);
+        }
+
         async function handleFreeSignup() {
             const input = document.getElementById('free-email-input');
             const errorEl = document.getElementById('free-email-error');
@@ -1044,7 +1075,7 @@
                 if (res.status === 409 && data && data.error_code === 'ALREADY_REGISTERED') {
                     errorEl.textContent = data.message || "You're already signed up with this email.";
                     errorEl.classList.remove('hidden');
-                    if (resendBtn) resendBtn.classList.remove('hidden');
+                    startResendCountdown();
                     return;
                 }
                 if (!res.ok || data.success === false) {
@@ -1055,6 +1086,7 @@
                 successEl.textContent = data.message || 'Check your email for your access token';
                 successEl.classList.remove('hidden');
                 localStorage.setItem('blitzresearch_email', rawEmail);
+                startResendCountdown();
             } catch (e) {
                 errorEl.textContent = 'Network error while signing you up. Please try again in a moment.';
                 errorEl.classList.remove('hidden');
@@ -1083,7 +1115,13 @@
                 errorEl.classList.remove('hidden');
                 return;
             }
+            if (resendAttemptsLeft <= 0) {
+                statusEl.textContent = 'No more resends — please contact support.';
+                statusEl.classList.remove('hidden');
+                return;
+            }
 
+            resendAttemptsLeft--;
             resendBtn.disabled = true;
             resendBtn.textContent = 'Resending...';
 
@@ -1097,22 +1135,28 @@
 
                 if (res.status === 429 && data && data.error_code === 'RATE_LIMITED') {
                     statusEl.textContent = data.message || 'Please wait a bit before requesting again.';
+                    statusEl.classList.remove('hidden');
+                    resendAttemptsLeft++;
+                    resendBtn.disabled = false;
+                    resendBtn.textContent = `Resend token (${resendAttemptsLeft} left)`;
                 } else if (res.ok) {
                     statusEl.textContent = 'Check your inbox and spam folder.';
+                    statusEl.classList.remove('hidden');
+                    if (resendAttemptsLeft > 0) { startResendCountdown(); }
+                    else { resendBtn.disabled = true; resendBtn.textContent = 'No more resends — contact support'; }
                 } else {
                     errorEl.textContent = data.message || 'Unable to resend token right now. Please try again.';
                     errorEl.classList.remove('hidden');
+                    resendAttemptsLeft++;
                     resendBtn.disabled = false;
-                    resendBtn.textContent = 'Resend token';
-                    return;
+                    resendBtn.textContent = `Resend token (${resendAttemptsLeft} left)`;
                 }
-                statusEl.classList.remove('hidden');
             } catch (e) {
                 errorEl.textContent = 'Network error while resending token. Please try again in a moment.';
                 errorEl.classList.remove('hidden');
-            } finally {
+                resendAttemptsLeft++;
                 resendBtn.disabled = false;
-                resendBtn.textContent = 'Resend token';
+                resendBtn.textContent = `Resend token (${resendAttemptsLeft} left)`;
             }
         }
 
@@ -1151,6 +1195,7 @@
             submitBtn.disabled = true;
             submitBtn.textContent = 'Continuing...';
             localStorage.setItem('blitzresearch_email', rawEmail);
+                startResendCountdown();
             closeModal('payment-email-modal');
 
             try {

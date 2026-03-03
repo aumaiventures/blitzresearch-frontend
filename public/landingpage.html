@@ -834,6 +834,37 @@
             submitBtn.textContent = 'Continue to payment';
         }
 
+                let resendCountdown = null;
+        let resendAttemptsLeft = 3;
+
+        function startResendCountdown() {
+            const resendBtn = document.getElementById('free-resend-button');
+            if (!resendBtn) return;
+            resendBtn.classList.remove('hidden');
+            resendBtn.disabled = true;
+            let secs = 180;
+            if (resendCountdown) clearInterval(resendCountdown);
+            const tick = () => {
+                const m = Math.floor(secs / 60);
+                const s = secs % 60;
+                resendBtn.textContent = `Resend in ${m}:${String(s).padStart(2, '0')}`;
+                if (secs <= 0) {
+                    clearInterval(resendCountdown);
+                    resendCountdown = null;
+                    if (resendAttemptsLeft > 0) {
+                        resendBtn.disabled = false;
+                        resendBtn.textContent = `Resend token (${resendAttemptsLeft} left)`;
+                    } else {
+                        resendBtn.textContent = 'No more resends — contact support';
+                    }
+                    return;
+                }
+                secs--;
+            };
+            tick();
+            resendCountdown = setInterval(tick, 1000);
+        }
+
         async function handleFreeSignup() {
             const input = document.getElementById('free-email-input');
             const errorEl = document.getElementById('free-email-error');
@@ -858,9 +889,15 @@
                     successEl.textContent = data.message || 'Check your email for your access token!';
                     successEl.classList.remove('hidden');
                     submitBtn.classList.add('hidden');
-                    if (resendBtn) resendBtn.classList.remove('hidden');
+                    startResendCountdown();
                     input.value = rawEmail;
                     input.disabled = true;
+                } else if (res.status === 409) {
+                    errorEl.textContent = data.message || "You're already signed up with this email. Resend your token below.";
+                    errorEl.classList.remove('hidden');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Get Started';
+                    startResendCountdown();
                 } else {
                     errorEl.textContent = data.message || 'Something went wrong. Please try again.';
                     errorEl.classList.remove('hidden');
@@ -881,7 +918,8 @@
             const resendBtn = document.getElementById('free-resend-button');
             if (!input) return;
             const rawEmail = (input.value || '').trim().toLowerCase();
-            if (!rawEmail) return;
+            if (!rawEmail || resendAttemptsLeft <= 0) return;
+            resendAttemptsLeft--;
             if (resendBtn) { resendBtn.disabled = true; resendBtn.textContent = 'Resending…'; }
             try {
                 const res = await fetch(RESEND_TOKEN_ENDPOINT, {
@@ -893,10 +931,18 @@
                     resendStatusEl.textContent = (res.ok && data.success) ? 'Token resent! Check your inbox.' : (data.message || 'Could not resend. Please contact support.');
                     resendStatusEl.classList.remove('hidden');
                 }
+                if (res.ok && data.success) {
+                    if (resendAttemptsLeft > 0) { startResendCountdown(); }
+                    else if (resendBtn) { resendBtn.disabled = true; resendBtn.textContent = 'No more resends — contact support'; }
+                } else {
+                    resendAttemptsLeft++;
+                    if (resendBtn) { resendBtn.disabled = false; resendBtn.textContent = `Resend token (${resendAttemptsLeft} left)`; }
+                }
             } catch (err) {
                 if (resendStatusEl) { resendStatusEl.textContent = 'Network error. Try again.'; resendStatusEl.classList.remove('hidden'); }
+                resendAttemptsLeft++;
+                if (resendBtn) { resendBtn.disabled = false; resendBtn.textContent = `Resend token (${resendAttemptsLeft} left)`; }
             }
-            if (resendBtn) { resendBtn.disabled = false; resendBtn.textContent = 'Resend token'; }
         }
     </script>
 </body>
