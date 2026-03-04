@@ -725,7 +725,7 @@
             try {
                 if (!window.Razorpay) { alert('Payment SDK failed to load. Please refresh and try again.'); return; }
                 if (!email) return;
-                const orderRes = await fetch(`${PAYMENT_API_BASE}/create-order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId, email }) });
+                const orderRes = await fetch(`${PAYMENT_API_BASE}/create-order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId, email, currency: 'USD' }) });
                 const order = await orderRes.json();
                 if (!orderRes.ok || order.error_code) { alert(order.message || 'Failed to create payment order. Please try again.'); return; }
                 const options = {

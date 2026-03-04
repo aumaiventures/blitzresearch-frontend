@@ -872,7 +872,7 @@
                 const orderRes = await fetch(`${PAYMENT_API_BASE}/create-order`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ planId, email }),
+                    body: JSON.stringify({ planId, email, currency: 'USD' }),
                 });
                 const order = await orderRes.json();
 
