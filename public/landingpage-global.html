@@ -268,12 +268,32 @@
         <p class="text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
             BlitzResearch turns Play Store reviews, YouTube comments, and Google Maps data into ranked, actionable insights — no code, no analysts, no waiting.
         </p>
-        <div class="flex flex-col sm:flex-row gap-4 justify-center mb-10">
-            <button onclick="openModal('free-signup-modal')" class="btn-primary text-base px-8 py-4">
-                Get your first report free →
-            </button>
-            <button onclick="document.getElementById('proof').scrollIntoView({behavior:'smooth'})" class="px-8 py-4 border border-gray-700 rounded-xl font-bold hover:bg-gray-800 transition-all text-white text-base">
-                See real output
+        <!-- INLINE HERO EMAIL CAPTURE -->
+        <div class="max-w-md mx-auto mb-4">
+            <div class="flex flex-col sm:flex-row gap-3">
+                <input
+                    id="hero-email-input"
+                    type="email"
+                    placeholder="Enter your work email"
+                    class="flex-1 px-4 py-3 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    style="background:#1c2128;border:1px solid #30363d;"
+                    onkeydown="if(event.key==='Enter') handleHeroSignup()"
+                />
+                <button
+                    id="hero-email-submit"
+                    onclick="handleHeroSignup()"
+                    class="btn-primary py-3 px-6 text-sm whitespace-nowrap"
+                >
+                    Get Free Access →
+                </button>
+            </div>
+            <p id="hero-email-error" class="hidden text-red-400 text-xs mt-2 text-center"></p>
+            <p id="hero-email-success" class="hidden text-green-400 text-sm mt-2 text-center font-semibold"></p>
+            <p class="text-gray-600 text-xs mt-3 text-center">Free forever · No credit card · 1 full report to start</p>
+        </div>
+        <div class="flex justify-center mb-10">
+            <button onclick="document.getElementById('proof').scrollIntoView({behavior:'smooth'})" class="text-sm text-gray-500 hover:text-gray-300 transition-colors underline underline-offset-2">
+                See real output first →
             </button>
         </div>
         <div class="flex flex-wrap gap-3 justify-center">
@@ -861,6 +881,48 @@
             };
             tick();
             resendCountdown = setInterval(tick, 1000);
+        }
+
+        async function handleHeroSignup() {
+            const input = document.getElementById('hero-email-input');
+            const errorEl = document.getElementById('hero-email-error');
+            const successEl = document.getElementById('hero-email-success');
+            const submitBtn = document.getElementById('hero-email-submit');
+            if (!input || !errorEl || !successEl || !submitBtn) return;
+            const rawEmail = (input.value || '').trim().toLowerCase();
+            const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
+            if (!valid) { errorEl.textContent = 'Please enter a valid email address.'; errorEl.classList.remove('hidden'); successEl.classList.add('hidden'); return; }
+            errorEl.classList.add('hidden');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Sending…';
+            try {
+                const res = await fetch(FREE_SIGNUP_ENDPOINT, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: rawEmail }),
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    successEl.textContent = '✓ ' + (data.message || 'Check your email for your access token!');
+                    successEl.classList.remove('hidden');
+                    submitBtn.textContent = '✓ Sent!';
+                    input.disabled = true;
+                } else if (res.status === 409) {
+                    errorEl.textContent = "You're already signed up — check your email for the token.";
+                    errorEl.classList.remove('hidden');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Get Free Access →';
+                } else {
+                    errorEl.textContent = data.message || 'Something went wrong. Please try again.';
+                    errorEl.classList.remove('hidden');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Get Free Access →';
+                }
+            } catch (err) {
+                errorEl.textContent = 'Network error. Please try again.';
+                errorEl.classList.remove('hidden');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Get Free Access →';
+            }
         }
 
         async function handleFreeSignup() {
